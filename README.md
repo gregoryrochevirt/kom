@@ -1,66 +1,68 @@
-# kcom — popup quand un port COM change (Windows)
+# kcom — COM port popup for Windows
 
-Savoir, en branchant un câble série/USB-série, quel port COM saisir dans PuTTY
-(*Connection type: Serial > Serial line*). Auteurs : Gregory Roche et Claude Code.
+When you plug in a serial or USB-serial cable, kcom tells you which COM port to enter in PuTTY
+(*Connection type: Serial > Serial line*) and copies it to the clipboard.
 
-## Utilisation
+Authors: Gregory Roche and Claude Code. User interface in French.
 
-- Lancer `kcom.exe` (aucune installation, aucun droit admin, exe unique de ~240 Ko).
-- Icône dans la zone de notification (à côté de l'horloge) :
-  - **clic gauche** : liste des ports COM présents ;
-  - **clic droit** : *Ports présents* / *Lancer au démarrage de Windows* (case à cocher,
-    clé `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kcom`) /
-    *Rechercher une mise à jour* / *À propos de kcom* / *Quitter* ;
-  - infobulle = ports présents (ex. `kcom : COM3 COM5`).
-- Branchement : popup « Branché : COM5 — USB-SERIAL CH340 (COM5) » et **`COM5` copié dans le
-  presse-papiers** → Ctrl+V dans *Serial line* de PuTTY.
-- Débranchement : popup « Débranché : COM5 … ».
-- Journal : `%LOCALAPPDATA%\kcom\kcom.log` (date, branche/debranche, port, nom).
-- **À propos** : version, auteurs (Gregory Roche et Claude Code), adresse du dépôt, et
-  proposition de rechercher une mise à jour.
-- `kcom.exe --list` : écrit la liste des ports sur la sortie standard et quitte.
-- `kcom.exe --version` : écrit la version.
-- `kcom.exe --update` : met l'exe à jour depuis GitHub sans fenêtre (scripts), sans relancer.
+## Usage
 
-## Mise à jour
+- Run `kcom.exe` (no installation, no admin rights, single ~240 KB executable).
+- Tray icon (next to the clock):
+  - **left click**: list of the COM ports present;
+  - **right click**: *Ports présents* (ports present) / *Lancer au démarrage de Windows*
+    (start with Windows, checkbox, key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kcom`) /
+    *Rechercher une mise à jour* (check for updates) / *À propos de kcom* (about) / *Quitter* (exit);
+  - tooltip = ports present (e.g. `kcom : COM3 COM5`).
+- Plug in: popup « Branché : COM5 — USB-SERIAL CH340 (COM5) » and **`COM5` copied to the
+  clipboard** → Ctrl+V into PuTTY's *Serial line*.
+- Unplug: popup « Débranché : COM5 … ».
+- Log: `%LOCALAPPDATA%\kcom\kcom.log` (date, plugged/unplugged, port, name; update checks).
+- **About**: version, authors, repository address, and an offer to check for updates.
+- Command line:
+  - `kcom.exe --list`: prints the COM ports to standard output and exits;
+  - `kcom.exe --version`: prints the version;
+  - `kcom.exe --update`: updates the executable from GitHub without any window (scripts), no restart.
+- Single instance (mutex `Local\kcom-single-instance`).
 
-- Source : les releases GitHub de **https://github.com/gregoryrochevirt/kcom** (tag `vX.Y.Z`,
-  fichiers attachés `kcom.exe` et `kcom.exe.sha256`). Accès anonyme, aucun jeton dans l'exe.
-- Au démarrage (silencieux) et sur demande : `GET https://api.github.com/repos/<dépôt>/releases/latest`,
-  comparaison de `tag_name` avec la version de l'exe.
-- Si plus récente : popup « installer ? » → téléchargement de
-  `https://github.com/<dépôt>/releases/download/vX.Y.Z/kcom.exe` et `.sha256`, vérification SHA-256,
-  `kcom.exe.new` écrit à côté de l'exe, bascule `kcom.exe` → `kcom.exe.old`, `kcom.exe.new` →
-  `kcom.exe`, relance (`--updated`, popup « mis à jour »), `.old` supprimé au lancement suivant.
-- L'exe doit être dans un dossier où l'utilisateur peut écrire (pas `Program Files`).
-- Autre dépôt (« propriétaire/dépôt ») : variable d'environnement `KCOM_UPDATE_REPO`, sinon valeur
-  `UpdateRepo` (REG_SZ) de `HKCU\Software\kcom`, sinon celui fixé à la construction.
-- Vérifications et mises à jour notées dans le journal (`mise-a-jour …`).
+## How it works
 
-## Fonctionnement
+- **No polling.** kcom sleeps until Windows notifies it of a device change: a hidden top-level
+  window receives the `WM_DEVICECHANGE` broadcasts (`DBT_DEVTYP_PORT`), plus
+  `RegisterDeviceNotification` on all device interface classes. Idle CPU usage is zero.
+- On each event (after 500 ms, so the driver can start), kcom reads the *Ports* class once
+  (SetupAPI, `PortName` value of the device key, started devices only — `DN_STARTED`) and compares
+  it with the previous list; a popup is shown only if a port appeared or disappeared.
+- The popup is a foreground `MessageBox` in a separate thread, so following events are still handled.
 
-- Fenêtre cachée de niveau supérieur : reçoit les diffusions `WM_DEVICECHANGE`
-  (`DBT_DEVTYP_PORT`) + `RegisterDeviceNotification` sur toutes les classes d'interfaces.
-- À chaque événement (après 500 ms, le temps que le pilote démarre) : relecture des ports de
-  la classe *Ports* (SetupAPI, valeur `PortName` de la clé du périphérique, uniquement les
-  périphériques démarrés `DN_STARTED`), comparaison avec la liste précédente → popup.
-- Popup = `MessageBox` au premier plan dans un thread séparé (n'empêche pas les événements
-  suivants).
+## Updates
 
-## Construction
+- Source: the GitHub releases of **https://github.com/gregoryrochevirt/kcom** (tag `vX.Y.Z`,
+  attached files `kcom.exe` and `kcom.exe.sha256`). Anonymous access, no token in the executable.
+- At startup (silently) and on demand: `GET https://api.github.com/repos/<repo>/releases/latest`,
+  `tag_name` compared with the executable's version.
+- If newer: popup « install? » → download of
+  `https://github.com/<repo>/releases/download/vX.Y.Z/kcom.exe` and `.sha256`, SHA-256 check,
+  `kcom.exe.new` written next to the executable, swap `kcom.exe` → `kcom.exe.old`,
+  `kcom.exe.new` → `kcom.exe`, restart (`--updated`, popup « updated »), `.old` removed at next start.
+- The executable must be in a folder the user can write to (not `Program Files`).
+- Other repository (`owner/repo`): environment variable `KCOM_UPDATE_REPO`, otherwise the
+  `UpdateRepo` value (REG_SZ) under `HKCU\Software\kcom`, otherwise the one set at build time.
 
-Depuis Linux, compilateur croisé `x86_64-w64-mingw32-gcc` (mingw-w64 ou zig) :
+## Build
+
+From Linux, with the `x86_64-w64-mingw32-gcc` cross-compiler (mingw-w64 or zig):
 
 ```sh
-./build.sh                                  # dépôt de mise à jour : gregoryrochevirt/kcom
-KCOM_UPDATE_REPO=moi/kcom ./build.sh        # autre dépôt ; KCOM_UPDATE_REPO= désactive la mise à jour
+./build.sh                                  # update repository: gregoryrochevirt/kcom
+KCOM_UPDATE_REPO=me/kcom ./build.sh         # other repository; KCOM_UPDATE_REPO= disables updates
 ```
 
-Version lue dans `VERSION` (→ `src/version.h` généré + ressource de version `src/kcom.rc`) ;
-produit `dist/kcom.exe` et `dist/kcom.exe.sha256`, à attacher à la release GitHub `vX.Y.Z`.
+The version is read from `VERSION` (→ generated `src/version.h` + version resource `src/kcom.rc`);
+produces `dist/kcom.exe` and `dist/kcom.exe.sha256`, to attach to the GitHub release `vX.Y.Z`.
 
-## Historique
+## History
 
-- 1.0.0 (2026-12-20) : popup et presse-papiers au branchement/débranchement, icône, journal,
-  démarrage avec Windows, *À propos*, mise à jour depuis les releases GitHub, `--list`, `--version`, `--update`.
-  Tests : `docs/tests.md`.
+- 1.0.0 (2026-12-20): popup and clipboard on plug/unplug, tray icon, log, start with Windows,
+  *About*, updates from GitHub releases, `--list`, `--version`, `--update`.
+  Tests: `docs/tests.md`.
