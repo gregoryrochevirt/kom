@@ -100,7 +100,7 @@ produces `dist/kom.exe` and `dist/kom.exe.sha256`, to attach to the GitHub relea
 
 - 1.4.1 (2026-12-20): lighter notification: device name line removed, "Copied to the clipboard".
 - 1.4.0 (2026-12-20): renamed **kcom → kom** (executable, repositories, settings key, log folder);
-  settings and *Start with Windows* of kcom are taken over automatically; kcom ≤ 1.3.0 updates itself to kom.
+  settings and *Start with Windows* of kcom are taken over automatically.
 - 1.3.0 (2026-12-20): top-right notification instead of a dialog box (with "Open PuTTY" button),
   AGPL-3.0-or-later license, slogan in *About*, screenshots in the README.
 - 1.2.0 (2026-12-20): "Open PuTTY" on plug-in (Yes/No popup), *PuTTY speed* menu, *Choose putty.exe...*.
