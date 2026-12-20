@@ -61,3 +61,12 @@ Not checked on screen: rendering of the popups and of the *About* box.
 | Test | Result |
 |---|---|
 | COM1 unplugged / plugged in | "COM1 unplugged" (title only); "COM1 plugged in", "Copied to the clipboard", "Open PuTTY on COM1 (9600,8,n,1,N)" — screenshots refreshed |
+
+## 1.4.2 — locating putty.exe
+
+Interactive session, a Notepad window in the foreground, kom started with `PATH` and the Program Files variables pointing to a folder without PuTTY.
+
+| Test | Result |
+|---|---|
+| No saved path, PuTTY not found, *Open PuTTY* clicked | file dialog "kom — putty.exe not found: where is it?" opens in the foreground (in front of Notepad); `putty.exe` chosen → PuTTY started with `-serial COM1 -sercfg 9600,8,n,1,N`, path saved in `HKCU\Software\kom\PuttyPath` |
+| Saved path = a file that is not a program | log "PuTTY could not be started (error 216)", then dialog "kom — PuTTY could not be started: choose putty.exe" in the foreground; real `putty.exe` chosen → PuTTY started, path saved |

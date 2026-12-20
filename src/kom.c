@@ -47,6 +47,7 @@
 #include <winhttp.h>
 #include <bcrypt.h>
 #include <commdlg.h>
+#include <objbase.h>
 #include <windowsx.h>
 #include <dwmapi.h>
 
@@ -273,14 +274,29 @@ static BOOL putty_find(wchar_t *out)
     return FALSE;
 }
 
-/* file dialog; the choice is saved in HKCU\Software\kom\PuttyPath */
-static BOOL putty_choose(wchar_t *out)
+/* file dialog; the choice is saved in HKCU\Software\kom\PuttyPath.
+ * Owned by a topmost window brought to the foreground, so the dialog never opens hidden
+ * behind other windows (kom is a background tray app). */
+static BOOL putty_choose(wchar_t *out, const wchar_t *title)
 {
-    wchar_t file[MAX_PATH] = L"putty.exe";
-    OPENFILENAMEW o = { .lStructSize = sizeof o, .lpstrFilter = L"PuTTY (putty.exe)\0putty.exe\0Programs (*.exe)\0*.exe\0",
-                        .lpstrFile = file, .nMaxFile = MAX_PATH, .lpstrTitle = L"kom — where is putty.exe?",
-                        .Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR };
-    if (!GetOpenFileNameW(&o)) return FALSE;
+    wchar_t file[MAX_PATH] = L"putty.exe", msg[160];
+    HWND owner = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"STATIC", APP_NAME, WS_POPUP,
+                                 0, 0, 0, 0, NULL, NULL, GetModuleHandleW(NULL), NULL);
+    if (owner) { ShowWindow(owner, SW_SHOW); SetForegroundWindow(owner); }
+    OPENFILENAMEW o = { .lStructSize = sizeof o, .hwndOwner = owner,
+                        .lpstrFilter = L"PuTTY (putty.exe)\0putty.exe\0Programs (*.exe)\0*.exe\0",
+                        .lpstrFile = file, .nMaxFile = MAX_PATH, .lpstrTitle = title,
+                        .Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER };
+    BOOL ok = GetOpenFileNameW(&o);
+    DWORD err = ok ? 0 : CommDlgExtendedError();
+    if (owner) DestroyWindow(owner);
+    if (!ok) {
+        if (err) {   /* 0 = cancelled by the user */
+            _snwprintf(msg, 160, L"Could not open the file dialog (error 0x%lX).", err); msg[159] = 0;
+            MessageBoxW(NULL, msg, APP_NAME, MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
+        }
+        return FALSE;
+    }
     wcscpy(out, file);
     reg_set(L"PuttyPath", REG_SZ, file, (DWORD)((wcslen(file) + 1) * sizeof(wchar_t)));
     return TRUE;
@@ -297,20 +313,25 @@ static void putty_open(const wchar_t *port)
 {
     wchar_t exe[MAX_PATH], cmd[MAX_PATH + 96], msg[MAX_PATH + 160];
     if (!port_ok(port)) return;
-    if (!putty_find(exe)) {
-        if (MessageBoxW(NULL, L"putty.exe was not found (PATH, Program Files\\PuTTY).\n\nLocate it now?",
-                        APP_NAME, MB_YESNO | MB_ICONQUESTION | MB_TOPMOST) != IDYES || !putty_choose(exe)) return;
-    }
+    /* not found: ask for it directly (file dialog), no extra question */
+    if (!putty_find(exe) && !putty_choose(exe, L"kom — putty.exe not found: where is it?")) return;
     DWORD speed = speed_get();
-    _snwprintf(cmd, MAX_PATH + 96, L"\"%ls\" -serial %ls -sercfg %lu,8,n,1,N", exe, port, speed); cmd[MAX_PATH + 95] = 0;
-    STARTUPINFOW si = { .cb = sizeof si }; PROCESS_INFORMATION pi;
-    if (CreateProcessW(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
-        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
-        _snwprintf(msg, MAX_PATH + 160, L"putty %ls %lu,8,n,1,N %ls", port, speed, exe); msg[MAX_PATH + 159] = 0;
+    for (int attempt = 0; attempt < 2; attempt++) {
+        _snwprintf(cmd, MAX_PATH + 96, L"\"%ls\" -serial %ls -sercfg %lu,8,n,1,N", exe, port, speed); cmd[MAX_PATH + 95] = 0;
+        STARTUPINFOW si = { .cb = sizeof si }; PROCESS_INFORMATION pi;
+        if (CreateProcessW(exe, cmd, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+            CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+            _snwprintf(msg, MAX_PATH + 160, L"putty %ls %lu,8,n,1,N %ls", port, speed, exe); msg[MAX_PATH + 159] = 0;
+            log_text(msg);
+            return;
+        }
+        DWORD e = GetLastError();
+        _snwprintf(msg, MAX_PATH + 160, L"PuTTY could not be started (error %lu): %ls", e, exe); msg[MAX_PATH + 159] = 0;
         log_text(msg);
-    } else {
-        _snwprintf(msg, MAX_PATH + 160, L"Could not start PuTTY (error %lu):\n%ls", GetLastError(), exe); msg[MAX_PATH + 159] = 0;
-        MessageBoxW(NULL, msg, APP_NAME, MB_OK | MB_ICONERROR | MB_TOPMOST);
+        /* the saved/found file does not start: let the user pick putty.exe again */
+        if (attempt == 0 && putty_choose(exe, L"kom — PuTTY could not be started: choose putty.exe")) continue;
+        if (attempt == 1) MessageBoxW(NULL, msg, APP_NAME, MB_OK | MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
+        return;
     }
 }
 
@@ -358,7 +379,9 @@ static void toast_layout(void)
 static DWORD WINAPI putty_thread(LPVOID arg)
 {
     wchar_t *port = arg;
+    HRESULT co = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);   /* file dialog needs an STA */
     putty_open(port);
+    if (SUCCEEDED(co)) CoUninitialize();
     free(port);
     return 0;
 }
@@ -879,7 +902,7 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         case IDM_UPDATE: update_check(TRUE); break;
         case IDM_ABOUT: show_about(); break;
         case IDM_QUIT: DestroyWindow(w); break;
-        case IDM_PUTTY_PATH: { wchar_t p[MAX_PATH]; putty_choose(p); break; }
+        case IDM_PUTTY_PATH: { wchar_t p[MAX_PATH]; putty_choose(p, L"kom — where is putty.exe?"); break; }
         default:
             if (LOWORD(wp) >= IDM_SPEED && LOWORD(wp) < IDM_SPEED + NSPEEDS) {
                 DWORD v = SPEEDS[LOWORD(wp) - IDM_SPEED];
@@ -955,6 +978,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     }
 
     migrate_from_kcom();
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);   /* UI thread: STA (file dialog) */
     WNDCLASSW wc = { .lpfnWndProc = wndproc, .hInstance = inst, .lpszClassName = L"kom_wnd" };
     RegisterClassW(&wc);
     /* top-level window never shown (not HWND_MESSAGE: it would not receive broadcasts) */

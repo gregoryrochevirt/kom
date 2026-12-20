@@ -14,7 +14,7 @@ printf '#define KOM_VERSION "%s"\n#define KOM_VERSION_RC %s\n#define KOM_UPDATE_
   "$V" "$RC" "$REPO" > src/version.h
 x86_64-w64-mingw32-gcc -O2 -municode -static -Wall -Wextra -Wl,--subsystem,windows \
   -o dist/kom.exe src/kom.c src/kom.rc \
-  -lsetupapi -lcfgmgr32 -lshell32 -luser32 -ladvapi32 -lwinhttp -lbcrypt -lcomdlg32 -ldwmapi -lgdi32
+  -lsetupapi -lcfgmgr32 -lshell32 -luser32 -ladvapi32 -lwinhttp -lbcrypt -lcomdlg32 -ldwmapi -lgdi32 -lole32
 rm -f dist/*.pdb
 (cd dist && sha256sum kom.exe | cut -d' ' -f1 > kom.exe.sha256)
 echo "kom $V: $(stat -c %s dist/kom.exe) bytes, sha256 $(cat dist/kom.exe.sha256)"

@@ -49,8 +49,8 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
 - Notifications do not take the focus, close by themselves (20 s plugged, 6 s unplugged), stay
   while the mouse is over them, close with ✕ or a right click, and stack when several ports change.
 - `putty.exe` is looked up in `HKCU\Software\kom\PuttyPath`, then the `PATH`, then
-  `Program Files\PuTTY` (64- and 32-bit); if not found, kom asks for it once (file dialog) and
-  remembers it. Only a COM port appearing or disappearing triggers a notification: other USB devices do nothing.
+  `Program Files\PuTTY` (64- and 32-bit); if not found, or if the saved file does not start, kom opens
+  a file dialog in front of the other windows to choose `putty.exe`, and remembers it. Only a COM port appearing or disappearing triggers a notification: other USB devices do nothing.
 - Log: `%LOCALAPPDATA%\kom\kom.log` (date, plugged/unplugged, port, name; update checks).
 - **About**: version, authors, slogan, repository address, and an offer to check for updates.
 - Command line:
@@ -98,6 +98,8 @@ produces `dist/kom.exe` and `dist/kom.exe.sha256`, to attach to the GitHub relea
 
 ## History
 
+- 1.4.2 (2026-12-20): fix: when putty.exe was not found, the file dialog to locate it could fail to appear;
+  it now opens directly, in front of the other windows, also when the saved putty.exe does not start.
 - 1.4.1 (2026-12-20): lighter notification: device name line removed, "Copied to the clipboard".
 - 1.4.0 (2026-12-20): renamed **kcom → kom** (executable, repositories, settings key, log folder);
   settings and *Start with Windows* of kcom are taken over automatically.
