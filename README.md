@@ -59,6 +59,22 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
   - `kom.exe --update`: updates the executable from GitHub without any window (scripts), no restart.
 - Single instance (mutex `Local\kom-single-instance`).
 
+## Troubleshooting
+
+- *"Windows cannot access the specified device, path, or file"* when starting `kom.exe`, with
+  *Protection history* showing "Block executable files from running unless they meet a prevalence, age,
+  or trusted list criterion": a Microsoft Defender attack surface reduction (ASR) rule blocks this new,
+  unsigned executable. Put `kom.exe` in a fixed folder and exclude it from ASR (PowerShell as administrator):
+
+  ```powershell
+  New-Item -ItemType Directory -Force C:\Tools\kom | Out-Null
+  Move-Item $env:USERPROFILE\Downloads\kom.exe C:\Tools\kom\kom.exe
+  Add-MpPreference -AttackSurfaceReductionOnlyExclusions 'C:\Tools\kom\kom.exe'
+  ```
+
+  Updates replace the file in place, so the exclusion keeps working. On a PC managed by Intune / GPO,
+  the exclusion has to be added in that policy.
+
 ## How it works
 
 - **No polling.** kom sleeps until Windows notifies it of a device change: a hidden top-level
