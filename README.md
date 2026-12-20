@@ -5,7 +5,7 @@ Savoir, en branchant un câble série/USB-série, quel port COM saisir dans PuTT
 
 ## Utilisation
 
-- Lancer `kcom.exe` (aucune installation, aucun droit admin, exe unique de ~230 Ko).
+- Lancer `kcom.exe` (aucune installation, aucun droit admin, exe unique de ~240 Ko).
 - Icône dans la zone de notification (à côté de l'horloge) :
   - **clic gauche** : liste des ports COM présents ;
   - **clic droit** : *Ports présents* / *Lancer au démarrage de Windows* (case à cocher,
