@@ -1,5 +1,5 @@
 dist/
 src/version.h
 *.pdb
-# fichiers propres au lab de Greg (adresses, comptes, publication) : jamais dans le dépôt
+# fichiers locaux non publiés
 .local/
