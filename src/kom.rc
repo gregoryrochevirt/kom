@@ -2,8 +2,8 @@
 #include <winver.h>
 #include "version.h"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION KCOM_VERSION_RC
-PRODUCTVERSION KCOM_VERSION_RC
+FILEVERSION KOM_VERSION_RC
+PRODUCTVERSION KOM_VERSION_RC
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -12,11 +12,11 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "CompanyName", "Gregory Roche and Claude Code"
-      VALUE "FileDescription", "kcom - plugged COM port (popup + clipboard)"
-      VALUE "FileVersion", KCOM_VERSION
-      VALUE "ProductName", "kcom"
-      VALUE "ProductVersion", KCOM_VERSION
-      VALUE "OriginalFilename", "kcom.exe"
+      VALUE "FileDescription", "kom - plugged COM port (popup + clipboard)"
+      VALUE "FileVersion", KOM_VERSION
+      VALUE "ProductName", "kom"
+      VALUE "ProductVersion", KOM_VERSION
+      VALUE "OriginalFilename", "kom.exe"
       VALUE "LegalCopyright", "Gregory Roche and Claude Code"
     END
   END

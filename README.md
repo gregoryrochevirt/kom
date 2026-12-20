@@ -1,10 +1,10 @@
-# kcom — COM port notification for Windows
+# kom — COM port notification for Windows
 
-When you plug in a serial or USB-serial cable, kcom tells you which COM port to enter in PuTTY
+When you plug in a serial or USB-serial cable, kom tells you which COM port to enter in PuTTY
 (*Connection type: Serial > Serial line*) and copies it to the clipboard.
 
 > **Artificial intelligence is amazing: just don't trust it.**
-> kcom was written with the help of an AI: for all its talents, it sometimes gets things wrong,
+> kom was written with the help of an AI: for all its talents, it sometimes gets things wrong,
 > exactly like humans do. Check your backups 😊
 
 Authors: Gregory Roche and Claude Code. License: [AGPL-3.0-or-later](LICENSE).
@@ -21,50 +21,50 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
 |---|---|
 | ![Tray menu](docs/screenshots/menu.png) | ![List of the COM ports present](docs/screenshots/list.png) |
 
-![About kcom](docs/screenshots/about.png)
+![About kom](docs/screenshots/about.png)
 
 *Taken on a French Windows Server: hence "Oui / Non" buttons and the French device name.*
 
 ## Download
 
-- **[kcom.exe](https://github.com/gregoryrochevirt/kcom/releases/latest/download/kcom.exe)** — latest version, single executable
-- **[kcom-win64.zip](https://github.com/gregoryrochevirt/kcom/releases/latest/download/kcom-win64.zip)** — same, zipped with README and SHA-256 checksum
-- All versions: [Releases](https://github.com/gregoryrochevirt/kcom/releases)
+- **[kom.exe](https://github.com/gregoryrochevirt/kom/releases/latest/download/kom.exe)** — latest version, single executable
+- **[kom-win64.zip](https://github.com/gregoryrochevirt/kom/releases/latest/download/kom-win64.zip)** — same, zipped with README and SHA-256 checksum
+- All versions: [Releases](https://github.com/gregoryrochevirt/kom/releases)
 
 ## Usage
 
-- Run `kcom.exe` (no installation, no admin rights, single ~240 KB executable).
+- Run `kom.exe` (no installation, no admin rights, single ~240 KB executable).
 - Tray icon (next to the clock):
   - **left click**: list of the COM ports present;
   - **right click**: *Ports present* / *PuTTY speed* (9600 to 115200) / *Choose putty.exe...* /
-    *Start with Windows* (checkbox, key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kcom`) /
-    *Check for updates* / *About kcom* / *Exit*;
-  - tooltip = ports present (e.g. `kcom : COM3 COM5`).
+    *Start with Windows* (checkbox, key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kom`) /
+    *Check for updates* / *About kom* / *Exit*;
+  - tooltip = ports present (e.g. `kom : COM3 COM5`).
 - Plug in: a **notification appears at the top right of the screen** ("COM5 plugged in", device
   name), **`COM5` is copied to the clipboard**, and the notification has an
   **Open PuTTY on COM5 (9600,8,n,1,N)** button, which starts
   `putty.exe -serial COM5 -sercfg 9600,8,n,1,N` (speed from the *PuTTY speed* menu, saved in
-  `HKCU\Software\kcom\Speed`; 8 data bits, no parity, 1 stop bit, no flow control).
+  `HKCU\Software\kom\Speed`; 8 data bits, no parity, 1 stop bit, no flow control).
 - Unplug: notification "COM5 unplugged".
 - Notifications do not take the focus, close by themselves (20 s plugged, 6 s unplugged), stay
   while the mouse is over them, close with ✕ or a right click, and stack when several ports change.
-- `putty.exe` is looked up in `HKCU\Software\kcom\PuttyPath`, then the `PATH`, then
-  `Program Files\PuTTY` (64- and 32-bit); if not found, kcom asks for it once (file dialog) and
+- `putty.exe` is looked up in `HKCU\Software\kom\PuttyPath`, then the `PATH`, then
+  `Program Files\PuTTY` (64- and 32-bit); if not found, kom asks for it once (file dialog) and
   remembers it. Only a COM port appearing or disappearing triggers a notification: other USB devices do nothing.
-- Log: `%LOCALAPPDATA%\kcom\kcom.log` (date, plugged/unplugged, port, name; update checks).
+- Log: `%LOCALAPPDATA%\kom\kom.log` (date, plugged/unplugged, port, name; update checks).
 - **About**: version, authors, slogan, repository address, and an offer to check for updates.
 - Command line:
-  - `kcom.exe --list`: prints the COM ports to standard output and exits;
-  - `kcom.exe --version`: prints the version;
-  - `kcom.exe --update`: updates the executable from GitHub without any window (scripts), no restart.
-- Single instance (mutex `Local\kcom-single-instance`).
+  - `kom.exe --list`: prints the COM ports to standard output and exits;
+  - `kom.exe --version`: prints the version;
+  - `kom.exe --update`: updates the executable from GitHub without any window (scripts), no restart.
+- Single instance (mutex `Local\kom-single-instance`).
 
 ## How it works
 
-- **No polling.** kcom sleeps until Windows notifies it of a device change: a hidden top-level
+- **No polling.** kom sleeps until Windows notifies it of a device change: a hidden top-level
   window receives the `WM_DEVICECHANGE` broadcasts (`DBT_DEVTYP_PORT`), plus
   `RegisterDeviceNotification` on all device interface classes. Idle CPU usage is zero.
-- On each event (after 500 ms, so the driver can start), kcom reads the *Ports* class once
+- On each event (after 500 ms, so the driver can start), kom reads the *Ports* class once
   (SetupAPI, `PortName` value of the device key, started devices only — `DN_STARTED`) and compares
   it with the previous list; a notification is shown only if a port appeared or disappeared.
 - The notification is a top-most borderless window (`WS_EX_NOACTIVATE`, Windows 11 rounded corners via DWM)
@@ -72,32 +72,34 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
 
 ## Updates
 
-- Source: the GitHub releases of **https://github.com/gregoryrochevirt/kcom** (tag `vX.Y.Z`,
-  attached files `kcom.exe` and `kcom.exe.sha256`). Anonymous access, no token in the executable.
+- Source: the GitHub releases of **https://github.com/gregoryrochevirt/kom** (tag `vX.Y.Z`,
+  attached files `kom.exe` and `kom.exe.sha256`). Anonymous access, no token in the executable.
 - At startup (silently) and on demand: `GET https://api.github.com/repos/<repo>/releases/latest`,
   `tag_name` compared with the executable's version.
 - If newer: popup "Download and install now?" → download of
-  `https://github.com/<repo>/releases/download/vX.Y.Z/kcom.exe` and `.sha256`, SHA-256 check,
-  `kcom.exe.new` written next to the executable, swap `kcom.exe` → `kcom.exe.old`,
-  `kcom.exe.new` → `kcom.exe`, restart (`--updated`, popup "kcom updated"), `.old` removed at next start.
+  `https://github.com/<repo>/releases/download/vX.Y.Z/kom.exe` and `.sha256`, SHA-256 check,
+  `kom.exe.new` written next to the executable, swap `kom.exe` → `kom.exe.old`,
+  `kom.exe.new` → `kom.exe`, restart (`--updated`, popup "kom updated"), `.old` removed at next start.
 - The executable must be in a folder the user can write to (not `Program Files`).
-- Other repository (`owner/repo`): environment variable `KCOM_UPDATE_REPO`, otherwise the
-  `UpdateRepo` value (REG_SZ) under `HKCU\Software\kcom`, otherwise the one set at build time.
+- Other repository (`owner/repo`): environment variable `KOM_UPDATE_REPO`, otherwise the
+  `UpdateRepo` value (REG_SZ) under `HKCU\Software\kom`, otherwise the one set at build time.
 
 ## Build
 
 From Linux, with the `x86_64-w64-mingw32-gcc` cross-compiler (mingw-w64 or zig):
 
 ```sh
-./build.sh                                  # update repository: gregoryrochevirt/kcom
-KCOM_UPDATE_REPO=me/kcom ./build.sh         # other repository; KCOM_UPDATE_REPO= disables updates
+./build.sh                                  # update repository: gregoryrochevirt/kom
+KOM_UPDATE_REPO=me/kom ./build.sh         # other repository; KOM_UPDATE_REPO= disables updates
 ```
 
-The version is read from `VERSION` (→ generated `src/version.h` + version resource `src/kcom.rc`);
-produces `dist/kcom.exe` and `dist/kcom.exe.sha256`, to attach to the GitHub release `vX.Y.Z`.
+The version is read from `VERSION` (→ generated `src/version.h` + version resource `src/kom.rc`);
+produces `dist/kom.exe` and `dist/kom.exe.sha256`, to attach to the GitHub release `vX.Y.Z`.
 
 ## History
 
+- 1.4.0 (2026-12-20): renamed **kcom → kom** (executable, repositories, settings key, log folder);
+  settings and *Start with Windows* of kcom are taken over automatically; kcom ≤ 1.3.0 updates itself to kom.
 - 1.3.0 (2026-12-20): top-right notification instead of a dialog box (with "Open PuTTY" button),
   AGPL-3.0-or-later license, slogan in *About*, screenshots in the README.
 - 1.2.0 (2026-12-20): "Open PuTTY" on plug-in (Yes/No popup), *PuTTY speed* menu, *Choose putty.exe...*.

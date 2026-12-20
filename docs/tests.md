@@ -1,4 +1,4 @@
-# kcom tests
+# kom tests
 
 Test machine: Windows Server 2025 VM, virtual serial port COM1 (`ACPI\PNP0501\1`), no interactive
 session (dialog clicks sent by a script running in the same window station).
@@ -7,8 +7,8 @@ session (dialog clicks sent by a script running in the same window station).
 
 | Test | Result |
 |---|---|
-| `kcom.exe --list` with no port | `No COM port present.` (1.0.0: French text) |
-| `Disable-PnpDevice` COM1 (kcom running) | log: `unplugged COM1 Port de communication (COM1)` |
+| `kom.exe --list` with no port | `No COM port present.` (1.0.0: French text) |
+| `Disable-PnpDevice` COM1 (kom running) | log: `unplugged COM1 Port de communication (COM1)` |
 | `Enable-PnpDevice` COM1 | log: `plugged COM1 Port de communication (COM1)` |
 
 (1.0.0 logged `debranche` / `branche`; the device name comes from Windows, here a French system.)
@@ -18,9 +18,9 @@ session (dialog clicks sent by a script running in the same window station).
 | Test | Result |
 |---|---|
 | Update source unreachable | log: update check failed (HTTP 0) |
-| `kcom.exe --update` (test build 0.9.0, GitHub release 1.0.0) | "Version 1.0.0 is available" → "Update installed", exit 0; `--version` = `kcom 1.0.0`, SHA-256 `d0bf0d8b…ada9e8` = release file (download redirected to `release-assets.githubusercontent.com`) |
-| Second `--update` | "kcom is up to date (version 1.0.0)." |
-| Tray (0.9.0): update popup → Yes | Yes at +0.5 s, new instance `kcom.exe --updated` + "kcom updated" popup at +0.9 s, executable now 1.0.0, `kcom.exe.old` removed |
+| `kom.exe --update` (test build 0.9.0, GitHub release 1.0.0) | "Version 1.0.0 is available" → "Update installed", exit 0; `--version` = `kom 1.0.0`, SHA-256 `d0bf0d8b…ada9e8` = release file (download redirected to `release-assets.githubusercontent.com`) |
+| Second `--update` | "kom is up to date (version 1.0.0)." |
+| Tray (0.9.0): update popup → Yes | Yes at +0.5 s, new instance `kom.exe --updated` + "kom updated" popup at +0.9 s, executable now 1.0.0, `kom.exe.old` removed |
 
 Not checked on screen: rendering of the popups and of the *About* box.
 
@@ -28,10 +28,10 @@ Not checked on screen: rendering of the popups and of the *About* box.
 
 | Test | Result |
 |---|---|
-| `kcom.exe --update` (published 1.0.0) | 1.0.0 → 1.1.0, exit 0; FileVersion 1.1.0, FileDescription "kcom - plugged COM port (popup + clipboard)", SHA-256 `e36be09e…417ece` = release file |
+| `kom.exe --update` (published 1.0.0) | 1.0.0 → 1.1.0, exit 0; FileVersion 1.1.0, FileDescription "kom - plugged COM port (popup + clipboard)", SHA-256 `e36be09e…417ece` = release file |
 | `--list` (1.1.0) | `No COM port present.` |
-| Second `--update` | `kcom is up to date (version 1.1.0).` |
-| Tray (published 1.0.0): update popup → Yes | Yes at +0.3 s, new instance `--updated` shows the English popup "kcom — serial port" at +0.7 s, executable now 1.1.0 |
+| Second `--update` | `kom is up to date (version 1.1.0).` |
+| Tray (published 1.0.0): update popup → Yes | Yes at +0.3 s, new instance `--updated` shows the English popup "kom — serial port" at +0.7 s, executable now 1.1.0 |
 
 ## 1.2.0 — "Open PuTTY" from the plug-in popup
 
@@ -48,3 +48,10 @@ Not checked on screen: rendering of the popups and of the *About* box.
 | COM1 enabled | notification "COM1 plugged in", `COM1` in the clipboard, "Open PuTTY on COM1 (9600,8,n,1,N)" button (`toast-plugged.png`) |
 | Button (`WM_COMMAND 1` to the notification) | `"C:\Program Files\PuTTY\putty.exe" -serial COM1 -sercfg 9600,8,n,1,N` started |
 | Tray right click / *About* / left click | menu, About (version 1.3.0, slogan), list of ports — see `docs/screenshots/` |
+
+## 1.4.0 — rename kcom → kom
+
+| Test | Result |
+|---|---|
+| Old settings `HKCU\Software\kcom\Speed=115200` + Run value `kcom`, then start kom | `HKCU\Software\kom\Speed=115200`, `Software\kcom` removed; Run value `kom` = `"…\kom.exe"`, `kcom` removed |
+| Notifications, menu, About, list | titles and texts show "kom" (screenshots refreshed) |
