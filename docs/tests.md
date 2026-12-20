@@ -44,8 +44,8 @@ Not checked on screen: rendering of the popups and of the *About* box.
 
 | Test | Result |
 |---|---|
-| COM1 disabled (PnP) | notification "COM1 unplugged" at the top right of the work area (`toast-unplugged.png`) |
-| COM1 enabled | notification "COM1 plugged in", `COM1` in the clipboard, "Open PuTTY on COM1 (9600,8,n,1,N)" button (`toast-plugged.png`) |
+| COM1 disabled (PnP) | notification "COM1 unplugged" at the top right of the work area (`toast-unplugged-1.4.1.png`) |
+| COM1 enabled | notification "COM1 plugged in", `COM1` in the clipboard, "Open PuTTY on COM1 (9600,8,n,1,N)" button (`toast-plugged-1.4.1.png`) |
 | Button (`WM_COMMAND 1` to the notification) | `"C:\Program Files\PuTTY\putty.exe" -serial COM1 -sercfg 9600,8,n,1,N` started |
 | Tray right click / *About* / left click | menu, About (version 1.3.0, slogan), list of ports — see `docs/screenshots/` |
 

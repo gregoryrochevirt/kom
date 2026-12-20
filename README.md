@@ -13,9 +13,9 @@ Authors: Gregory Roche and Claude Code. License: [AGPL-3.0-or-later](LICENSE).
 
 Notification at the top right of the screen when a cable is plugged in / unplugged:
 
-![COM1 plugged in: notification with "Open PuTTY" button](docs/screenshots/toast-plugged.png)
+![COM1 plugged in: notification with "Open PuTTY" button](docs/screenshots/toast-plugged-1.4.1.png)
 
-![COM1 unplugged: notification](docs/screenshots/toast-unplugged.png)
+![COM1 unplugged: notification](docs/screenshots/toast-unplugged-1.4.1.png)
 
 | Tray icon menu | Ports present (left click) |
 |---|---|
