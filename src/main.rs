@@ -14,6 +14,8 @@
 //! Updates from the GitHub releases of "owner/repo" (latest release, kom.exe + kom.exe.sha256, SHA-256 checked,
 //! executable replaced in place then restarted). Repository: environment variable KOM_UPDATE_REPO, otherwise
 //! HKCU\Software\kom\UpdateRepo, otherwise the value set at build time (build.sh; empty = updates disabled).
+//! Network: only the update check (GitHub API + release download), at startup (can be turned off in the menu:
+//! "Check for updates at startup", HKCU\Software\kom\CheckAtStartup = 0) and on demand. Nothing else is sent.
 //! Log: %LOCALAPPDATA%\kom\kom.log. Command line: --list, --version, --update.
 #![windows_subsystem = "windows"]
 #![allow(clippy::missing_safety_doc)]
@@ -60,6 +62,7 @@ const IDM_QUIT: usize = 102;
 const IDM_ABOUT: usize = 103;
 const IDM_UPDATE: usize = 104;
 const IDM_PUTTY_PATH: usize = 105;
+const IDM_STARTUP_CHECK: usize = 106;
 const IDM_SPEED: usize = 110;
 const SPEEDS: [u32; 5] = [9600, 19200, 38400, 57600, 115200];
 
@@ -234,6 +237,17 @@ fn kom_key() -> Option<HKEY> {
 }
 
 fn speed_get() -> u32 { reg_get_dword("Speed").filter(|v| SPEEDS.contains(v)).unwrap_or(9600) }
+
+/// Update check at startup (HKCU\Software\kom\CheckAtStartup, DWORD, default 1). 0 = kom contacts nothing by itself.
+fn startup_check_get() -> bool { reg_get_dword("CheckAtStartup").unwrap_or(1) != 0 }
+
+fn startup_check_set(on: bool) {
+    let v: u32 = on as u32;
+    if let Some(k) = kom_key() {
+        unsafe { RegSetValueExW(k, w("CheckAtStartup").as_ptr(), 0, REG_DWORD, &v as *const u32 as *const u8, 4); RegCloseKey(k); }
+    }
+    log_text(&format!("update check at startup {}", if on { "on" } else { "off" }));
+}
 
 fn speed_set(v: u32) {
     if let Some(k) = kom_key() {
@@ -804,6 +818,7 @@ fn show_menu(hwnd: HWND) {
         add(m, MF_STRING | if autostart_get() { MF_CHECKED } else { 0 }, IDM_AUTO, "Start with Windows");
         AppendMenuW(m, MF_SEPARATOR, 0, null());
         add(m, MF_STRING, IDM_UPDATE, "Check for updates");
+        add(m, MF_STRING | if startup_check_get() { MF_CHECKED } else { 0 }, IDM_STARTUP_CHECK, "Check for updates at startup");
         add(m, MF_STRING, IDM_ABOUT, "About kom");
         AppendMenuW(m, MF_SEPARATOR, 0, null());
         add(m, MF_STRING, IDM_QUIT, "Exit");
@@ -838,6 +853,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             match wp & 0xffff {
                 IDM_LIST => show_list(),
                 IDM_AUTO => autostart_set(!autostart_get()),
+                IDM_STARTUP_CHECK => startup_check_set(!startup_check_get()),
                 IDM_UPDATE => update_check(true),
                 IDM_ABOUT => show_about(),
                 IDM_QUIT => { DestroyWindow(hwnd); }
@@ -937,7 +953,7 @@ fn main() {
 
         *PORTS.lock().unwrap() = enum_ports();   // initial state: no popup
         refresh(hwnd);
-        if updated { popup(format!("kom updated: version {VERSION}.")); } else { update_check(false); }
+        if updated { popup(format!("kom updated: version {VERSION}.")); } else if startup_check_get() { update_check(false); }
 
         let mut m: MSG = zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 { TranslateMessage(&m); DispatchMessageW(&m); }

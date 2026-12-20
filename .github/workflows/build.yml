@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Builds kom.exe on GitHub-hosted runners, from the sources of this repository.
+#  - push to main / pull request: build only (artifact kom-unsigned).
+#  - tag vX.Y.Z: build, signing through SignPath Foundation (once the project is accepted: repository variable
+#    SIGNPATH_ORGANIZATION_ID + secret SIGNPATH_API_TOKEN, each signing request approved manually), then GitHub
+#    release vX.Y.Z with kom.exe, kom.exe.sha256 and kom-win64.zip. Release notes = message of the annotated tag.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check version
+        shell: bash
+        run: |
+          V=$(tr -d ' \r\n' < VERSION)
+          grep -q "^version = \"$V\"" Cargo.toml || { echo "::error::Cargo.toml version differs from VERSION ($V)"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/v* && "${GITHUB_REF_NAME#v}" != "$V" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match VERSION $V"; exit 1
+          fi
+
+      - name: Build
+        shell: bash
+        env:
+          KOM_UPDATE_REPO: ${{ github.repository }}
+        run: cargo build --release --locked
+
+      - name: Upload unsigned executable
+        id: unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: kom-unsigned
+          path: target/release/kom.exe
+          if-no-files-found: error
+
+      - name: Sign (SignPath Foundation)
+        if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: kom
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed
+
+      - name: Package
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [ -f signed/kom.exe ]; then cp signed/kom.exe dist/kom.exe; else cp target/release/kom.exe dist/kom.exe; fi
+          (cd dist && sha256sum kom.exe | cut -d' ' -f1 > kom.exe.sha256)
+          cp README.md LICENSE dist/
+          (cd dist && 7z a -tzip kom-win64.zip kom.exe kom.exe.sha256 README.md LICENSE > /dev/null)
+          rm dist/README.md dist/LICENSE
+
+      - name: Upload release files
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v7
+        with:
+          name: kom-release
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: kom-release
+          path: dist
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          V="${TAG#v}"
+          ref=$(gh api "repos/$R/git/ref/tags/$TAG")
+          if [ "$(jq -r .object.type <<<"$ref")" = tag ]; then
+            note=$(gh api "repos/$R/git/tags/$(jq -r .object.sha <<<"$ref")" --jq .message)
+          else
+            note=""
+          fi
+          printf 'kom %s\n\n%s\n\nSHA-256 of kom.exe: %s\n' "$V" "$note" "$(cat dist/kom.exe.sha256)" > notes.md
+          gh release create "$TAG" dist/kom.exe dist/kom.exe.sha256 dist/kom-win64.zip \
+            --repo "$R" --title "kom $V" --notes-file notes.md --latest

@@ -27,6 +27,8 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
 
 ## Download
 
+*[Code signing policy](CODE_SIGNING_POLICY.md)*
+
 - **[kom.exe](https://github.com/gregoryrochevirt/kom/releases/latest/download/kom.exe)** — latest version, single executable
 - **[kom-win64.zip](https://github.com/gregoryrochevirt/kom/releases/latest/download/kom-win64.zip)** — same, zipped with README and SHA-256 checksum
 - All versions: [Releases](https://github.com/gregoryrochevirt/kom/releases)
@@ -38,7 +40,7 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
   - **left click**: list of the COM ports present;
   - **right click**: *Ports present* / *PuTTY speed* (9600 to 115200) / *Choose putty.exe...* /
     *Start with Windows* (checkbox, key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kom`) /
-    *Check for updates* / *About kom* / *Exit*;
+    *Check for updates* / *Check for updates at startup* (checkbox, value `CheckAtStartup`) / *About kom* / *Exit*;
   - tooltip = ports present (e.g. `kom : COM3 COM5`).
 - Plug in: a **notification appears at the top right of the screen** ("COM5 plugged in",
   "Copied to the clipboard"), **`COM5` is copied to the clipboard**, and the notification has an
@@ -90,7 +92,7 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
 
 - Source: the GitHub releases of **https://github.com/gregoryrochevirt/kom** (tag `vX.Y.Z`,
   attached files `kom.exe` and `kom.exe.sha256`). Anonymous access, no token in the executable.
-- At startup (silently) and on demand: `GET https://api.github.com/repos/<repo>/releases/latest`,
+- At startup (silently; can be turned off: *Check for updates at startup*) and on demand: `GET https://api.github.com/repos/<repo>/releases/latest`,
   `tag_name` compared with the executable's version.
 - If newer: popup "Download and install now?" → download of
   `https://github.com/<repo>/releases/download/vX.Y.Z/kom.exe` and `.sha256`, SHA-256 check,
@@ -113,12 +115,19 @@ KOM_UPDATE_REPO=me/kom ./build.sh         # other repository; KOM_UPDATE_REPO= d
 RC=/usr/lib/llvm-19/bin/llvm-rc ./build.sh  # if llvm-rc is not in the PATH
 ```
 
+Releases are built by GitHub Actions ([.github/workflows/build.yml](.github/workflows/build.yml)) on a `vX.Y.Z`
+tag: Windows runner, `cargo build --release --locked`, then GitHub release with `kom.exe`, `kom.exe.sha256`,
+`kom-win64.zip` (notes = message of the annotated tag).
+
 The version is read from `VERSION` (copied into `Cargo.toml`; version resource from `src/kom.rc.in` by
 `build.rs`); produces `dist/kom.exe` and `dist/kom.exe.sha256`, to attach to the GitHub release `vX.Y.Z`.
 On Windows: `cargo build --release` (MSVC toolchain).
 
 ## History
 
+- 1.5.1 (2026-12-20): the update check at startup can be turned off (tray menu *Check for updates at startup*,
+  `HKCU\Software\kom\CheckAtStartup` = 0); release executables are built by GitHub Actions; code signing policy
+  (SignPath Foundation application).
 - 1.5.0 (2026-12-20): kom is now written in **Rust** (same features and behaviour as the C version 1.4.2,
   same Win32 calls). Measured on Windows Server 2025: same speed, smaller executable (225 KB instead of 256 KB),
   less memory (11 MB working set instead of 16 MB). Earlier versions update themselves to it.
@@ -134,6 +143,13 @@ On Windows: `cargo build --release` (MSVC toolchain).
 - 1.0.0 (2026-12-20): popup and clipboard on plug/unplug, tray icon, log, start with Windows,
   *About*, updates from GitHub releases, `--list`, `--version`, `--update`.
   Tests: `docs/tests.md`.
+
+## Code signing policy
+
+See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md). Free code signing provided by
+[SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+(application submitted; until it is accepted, release executables are not signed).
+Release executables are built by [GitHub Actions](.github/workflows/build.yml) from this repository.
 
 ## License
 
