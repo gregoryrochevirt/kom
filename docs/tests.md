@@ -97,3 +97,11 @@ mingw runtime statically, the Rust build uses the Windows CRT DLLs).
 | `--version` / `--list` | `kom 1.5.0` / `COM1	Port de communication (COM1)` |
 | Version resource | "kom - plugged COM port (notification + clipboard)" / 1.5.0 |
 | Update from the C version: v1.4.2 `kom.exe --update` | "Version 1.5.0 is available (installed: 1.4.2)", installed; `--version` = `kom 1.5.0`, SHA-256 = release; second `--update` (now the Rust build): "kom is up to date (version 1.5.0)" |
+
+## 1.5.1 — built by GitHub Actions
+
+| Test | Result |
+|---|---|
+| Workflow `build` on push to `main` and on tag `v1.5.1` | success; release v1.5.1 created by the workflow (kom.exe 226,816 bytes, SHA-256 `b38a4fb4…`) |
+| v1.5.0 `kom.exe --update` | "Version 1.5.1 is available (installed: 1.5.0)", installed; `--version` = `kom 1.5.1`, SHA-256 = release; version resource 1.5.1 |
+| Update check at startup (DNS cache of `api.github.com` after start) | value absent: contacted; `CheckAtStartup`=1: contacted; `CheckAtStartup`=0: not contacted (10 s) |
