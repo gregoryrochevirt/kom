@@ -23,3 +23,12 @@ session (dialog clicks sent by a script running in the same window station).
 | Tray (0.9.0): update popup → Yes | Yes at +0.5 s, new instance `kcom.exe --updated` + "kcom updated" popup at +0.9 s, executable now 1.0.0, `kcom.exe.old` removed |
 
 Not checked on screen: rendering of the popups and of the *About* box.
+
+## 1.1.0 — real update from the published 1.0.0
+
+| Test | Result |
+|---|---|
+| `kcom.exe --update` (published 1.0.0) | 1.0.0 → 1.1.0, exit 0; FileVersion 1.1.0, FileDescription "kcom - plugged COM port (popup + clipboard)", SHA-256 `e36be09e…417ece` = release file |
+| `--list` (1.1.0) | `No COM port present.` |
+| Second `--update` | `kcom is up to date (version 1.1.0).` |
+| Tray (published 1.0.0): update popup → Yes | Yes at +0.3 s, new instance `--updated` shows the English popup "kcom — serial port" at +0.7 s, executable now 1.1.0 |
