@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * kcom — shows a popup when a COM port appears or disappears (Windows).
  *
@@ -7,7 +8,8 @@
  * previous one: an added port = popup + name copied to the clipboard (to paste
  * into PuTTY > Serial line), a removed port = popup. No polling.
  *
- * Plug-in popup: Yes = open PuTTY on that port (putty.exe -serial COMx -sercfg <speed>,8,n,1,N).
+ * Plug/unplug: notification popup at the top right of the screen (no focus taken, closes by itself,
+ * stays while the mouse is over it). Plug-in popup button = open PuTTY on that port (putty.exe -serial COMx -sercfg <speed>,8,n,1,N).
  * putty.exe: HKCU\Software\kcom\PuttyPath, otherwise PATH, otherwise Program Files\PuTTY,
  * otherwise chosen once in a file dialog. Speed: HKCU\Software\kcom\Speed (default 9600).
  *
@@ -45,6 +47,8 @@
 #include <winhttp.h>
 #include <bcrypt.h>
 #include <commdlg.h>
+#include <windowsx.h>
+#include <dwmapi.h>
 
 #define APP_NAME   L"kcom"
 #define RUN_KEY    L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
@@ -310,26 +314,171 @@ static void putty_open(const wchar_t *port)
     }
 }
 
-typedef struct { wchar_t *msg; wchar_t port[32]; } PlugPopup;
+/* ---------- notification popup (top right of the screen) ---------- */
 
-static DWORD WINAPI plug_popup_thread(LPVOID arg)
+#define TOAST_W        360
+#define TOAST_PAD      16
+#define TOAST_MARGIN   12
+#define TOAST_MAX      8
+#define ID_TOAST_TIMER 1
+#define IDC_TOAST_PUTTY 1           /* WM_COMMAND to a toast = Open PuTTY (keyboard / automation) */
+
+typedef struct {
+    BOOL plugged;
+    wchar_t port[32], name[256];
+    RECT close_rc, btn_rc;
+    BOOL hover;
+} Toast;
+
+static HWND g_toasts[TOAST_MAX];
+static HFONT g_f_title, g_f_body, g_f_small;
+
+static void toast_fonts(void)
 {
-    PlugPopup *p = arg;
-    if (MessageBoxW(NULL, p->msg, APP_NAME L" — serial port",
-                    MB_YESNO | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES)
-        putty_open(p->port);
-    free(p->msg); free(p);
+    if (g_f_title) return;
+    g_f_title = CreateFontW(-17, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_f_body  = CreateFontW(-14, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+    g_f_small = CreateFontW(-12, 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+}
+
+/* stack the popups from the top right corner of the work area */
+static void toast_layout(void)
+{
+    RECT wa; SystemParametersInfoW(SPI_GETWORKAREA, 0, &wa, 0);
+    int y = wa.top + TOAST_MARGIN;
+    for (int i = 0; i < TOAST_MAX; i++) {
+        if (!g_toasts[i]) continue;
+        RECT r; GetWindowRect(g_toasts[i], &r);
+        SetWindowPos(g_toasts[i], HWND_TOPMOST, wa.right - TOAST_W - TOAST_MARGIN, y, 0, 0,
+                     SWP_NOSIZE | SWP_NOACTIVATE);
+        y += (r.bottom - r.top) + 8;
+    }
+}
+
+static DWORD WINAPI putty_thread(LPVOID arg)
+{
+    wchar_t *port = arg;
+    putty_open(port);
+    free(port);
     return 0;
 }
 
-/* plug-in popup with the PuTTY question (non-blocking) */
-static void plug_popup(const wchar_t *msg, const wchar_t *port)
+static void toast_putty(HWND h, Toast *t)
 {
-    PlugPopup *p = calloc(1, sizeof *p);
-    if (!p || !(p->msg = _wcsdup(msg))) { free(p); popup(msg); return; }
-    wcsncpy(p->port, port, 31);
-    HANDLE t = CreateThread(NULL, 0, plug_popup_thread, p, 0, NULL);
-    if (t) CloseHandle(t); else { free(p->msg); free(p); popup(msg); }
+    wchar_t *port = _wcsdup(t->port);
+    if (port) { HANDLE th = CreateThread(NULL, 0, putty_thread, port, 0, NULL); if (th) CloseHandle(th); else free(port); }
+    DestroyWindow(h);
+}
+
+static void toast_paint(HWND h, Toast *t)
+{
+    PAINTSTRUCT ps; HDC dc = BeginPaint(h, &ps);
+    RECT rc; GetClientRect(h, &rc);
+    HBRUSH bg = CreateSolidBrush(RGB(32, 36, 40)); FillRect(dc, &rc, bg); DeleteObject(bg);
+    HBRUSH edge = CreateSolidBrush(RGB(70, 76, 82)); FrameRect(dc, &rc, edge); DeleteObject(edge);
+    SetBkMode(dc, TRANSPARENT);
+
+    /* status dot: green = plugged in, grey = unplugged */
+    HBRUSH dot = CreateSolidBrush(t->plugged ? RGB(60, 200, 110) : RGB(150, 150, 150));
+    HGDIOBJ ob = SelectObject(dc, dot), op = SelectObject(dc, GetStockObject(NULL_PEN));
+    Ellipse(dc, TOAST_PAD, TOAST_PAD + 5, TOAST_PAD + 11, TOAST_PAD + 16);
+    SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(dot);
+
+    wchar_t line[320];
+    int x = TOAST_PAD + 20, y = TOAST_PAD;
+    SelectObject(dc, g_f_title); SetTextColor(dc, RGB(255, 255, 255));
+    _snwprintf(line, 320, t->plugged ? L"%ls plugged in" : L"%ls unplugged", t->port); line[319] = 0;
+    TextOutW(dc, x, y, line, (int)wcslen(line));
+
+    SelectObject(dc, g_f_small); SetTextColor(dc, RGB(160, 166, 172));
+    TextOutW(dc, rc.right - TOAST_PAD - 52, y + 3, L"kcom", 4);
+    SetRect(&t->close_rc, rc.right - TOAST_PAD - 14, y, rc.right - TOAST_PAD + 2, y + 18);
+    SelectObject(dc, g_f_body); SetTextColor(dc, RGB(200, 204, 208));
+    DrawTextW(dc, L"\x2715", 1, &t->close_rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+    y += 28;
+    RECT tr = { x, y, rc.right - TOAST_PAD, y + 20 };
+    SetTextColor(dc, RGB(220, 224, 228));
+    DrawTextW(dc, t->name, -1, &tr, DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+    if (t->plugged) {
+        y += 22;
+        _snwprintf(line, 320, L"%ls copied to the clipboard", t->port); line[319] = 0;
+        SetTextColor(dc, RGB(160, 166, 172));
+        TextOutW(dc, x, y, line, (int)wcslen(line));
+        y += 32;
+        SetRect(&t->btn_rc, x, y, rc.right - TOAST_PAD, y + 32);
+        HBRUSH bb = CreateSolidBrush(t->hover ? RGB(30, 140, 230) : RGB(0, 120, 212));
+        FillRect(dc, &t->btn_rc, bb); DeleteObject(bb);
+        _snwprintf(line, 320, L"Open PuTTY on %ls  (%lu,8,n,1,N)", t->port, speed_get()); line[319] = 0;
+        SetTextColor(dc, RGB(255, 255, 255));
+        DrawTextW(dc, line, -1, &t->btn_rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+    EndPaint(h, &ps);
+}
+
+static LRESULT CALLBACK toast_proc(HWND h, UINT m, WPARAM wp, LPARAM lp)
+{
+    Toast *t = (Toast *)GetWindowLongPtrW(h, GWLP_USERDATA);
+    switch (m) {
+    case WM_PAINT: if (t) { toast_paint(h, t); return 0; } break;
+    case WM_TIMER: if (wp == ID_TOAST_TIMER) DestroyWindow(h); return 0;
+    case WM_MOUSEMOVE: {
+        /* the popup stays while the mouse is over it */
+        KillTimer(h, ID_TOAST_TIMER);
+        TRACKMOUSEEVENT tme = { sizeof tme, TME_LEAVE, h, 0 }; TrackMouseEvent(&tme);
+        POINT pt = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        BOOL hv = t && t->plugged && PtInRect(&t->btn_rc, pt);
+        if (t && hv != t->hover) { t->hover = hv; InvalidateRect(h, NULL, FALSE); }
+        SetCursor(LoadCursorW(NULL, hv || (t && PtInRect(&t->close_rc, pt)) ? IDC_HAND : IDC_ARROW));
+        return 0; }
+    case WM_MOUSELEAVE:
+        if (t) { t->hover = FALSE; InvalidateRect(h, NULL, FALSE); SetTimer(h, ID_TOAST_TIMER, t->plugged ? 8000 : 4000, NULL); }
+        return 0;
+    case WM_LBUTTONUP: {
+        POINT pt = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        if (t && t->plugged && PtInRect(&t->btn_rc, pt)) toast_putty(h, t);
+        else if (t && PtInRect(&t->close_rc, pt)) DestroyWindow(h);
+        return 0; }
+    case WM_RBUTTONUP: DestroyWindow(h); return 0;
+    case WM_COMMAND: if (t && t->plugged && LOWORD(wp) == IDC_TOAST_PUTTY) toast_putty(h, t); return 0;
+    case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+    case WM_DESTROY:
+        for (int i = 0; i < TOAST_MAX; i++) if (g_toasts[i] == h) g_toasts[i] = NULL;
+        free(t); SetWindowLongPtrW(h, GWLP_USERDATA, 0);
+        toast_layout();
+        return 0;
+    }
+    return DefWindowProcW(h, m, wp, lp);
+}
+
+/* show a notification popup at the top right (does not take the focus) */
+static void toast(BOOL plugged, const Port *p)
+{
+    static BOOL reg;
+    if (!reg) {
+        WNDCLASSW wc = { .style = CS_DROPSHADOW, .lpfnWndProc = toast_proc, .hInstance = GetModuleHandleW(NULL),
+                         .hCursor = LoadCursorW(NULL, IDC_ARROW), .lpszClassName = L"kcom_toast" };
+        RegisterClassW(&wc); reg = TRUE;
+    }
+    toast_fonts();
+    int slot = -1;
+    for (int i = 0; i < TOAST_MAX; i++) if (!g_toasts[i]) { slot = i; break; }
+    if (slot < 0) { DestroyWindow(g_toasts[0]); slot = 0; for (int i = 0; i < TOAST_MAX; i++) if (!g_toasts[i]) { slot = i; break; } }
+    Toast *t = calloc(1, sizeof *t);
+    if (!t) return;
+    t->plugged = plugged;
+    wcsncpy(t->port, p->port, 31); wcsncpy(t->name, p->name, 255);
+    int hgt = plugged ? 150 : 74;
+    HWND h = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"kcom_toast", L"kcom",
+                             WS_POPUP, 0, 0, TOAST_W, hgt, NULL, NULL, GetModuleHandleW(NULL), NULL);
+    if (!h) { free(t); return; }
+    SetWindowLongPtrW(h, GWLP_USERDATA, (LONG_PTR)t);
+    DWORD corner = 2;   /* DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND (Windows 11; ignored before) */
+    DwmSetWindowAttribute(h, 33, &corner, sizeof corner);
+    g_toasts[slot] = h;
+    toast_layout();
+    ShowWindow(h, SW_SHOWNOACTIVATE);
+    SetTimer(h, ID_TOAST_TIMER, plugged ? 20000 : 6000, NULL);
 }
 
 /* ---------- change detection ---------- */
@@ -357,6 +506,9 @@ static void refresh(HWND w)
             wcsncat(msg, l, 4095 - wcslen(msg));
         }
 
+    static Port prev[MAX_PORTS];
+    int nprev = g_count;
+    memcpy(prev, g_ports, g_count * sizeof *g_ports);
     memcpy(g_ports, now, n * sizeof *now);
     g_count = n;
 
@@ -369,16 +521,9 @@ static void refresh(HWND w)
     Shell_NotifyIconW(NIM_MODIFY, &g_nid);
 
     if (!msg[0]) return;
-    if (nadd) {
-        clipboard(w, added);
-        wchar_t l[160];
-        _snwprintf(l, 160, L"\"%ls\" copied to the clipboard (PuTTY > Serial line).\n\n"
-                            L"Open PuTTY on %ls (%lu,8,n,1,N)?", added, added, speed_get()); l[159] = 0;
-        wcsncat(msg, l, 4095 - wcslen(msg));
-        plug_popup(msg, added);
-        return;
-    }
-    popup(msg);
+    if (nadd) clipboard(w, added);
+    for (int i = 0; i < g_count; i++) if (!find(prev, nprev, g_ports[i].port)) toast(TRUE, &g_ports[i]);
+    for (int i = 0; i < nprev; i++) if (!find(g_ports, g_count, prev[i].port)) toast(FALSE, &prev[i]);
 }
 
 /* ---------- about / updates ---------- */
@@ -628,6 +773,10 @@ static DWORD WINAPI about_thread(LPVOID arg)
         L"Shows the COM port of a plugged-in serial / USB-serial cable\n"
         L"and copies it to the clipboard (PuTTY > Serial line).\n\n"
         L"Authors: %ls\n"
+        L"\nArtificial intelligence is amazing: just don't trust it.\n"
+        L"kcom was written with the help of an AI: for all its talents,\n"
+        L"it sometimes gets things wrong, exactly like humans do.\n"
+        L"Check your backups \U0001F60A\n\n"
         L"%ls\n"
         L"Check for updates?",
         KCOM_VERSION, AUTHORS, src);

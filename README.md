@@ -1,9 +1,29 @@
-# kcom — COM port popup for Windows
+# kcom — COM port notification for Windows
 
 When you plug in a serial or USB-serial cable, kcom tells you which COM port to enter in PuTTY
 (*Connection type: Serial > Serial line*) and copies it to the clipboard.
 
-Authors: Gregory Roche and Claude Code.
+> **Artificial intelligence is amazing: just don't trust it.**
+> kcom was written with the help of an AI: for all its talents, it sometimes gets things wrong,
+> exactly like humans do. Check your backups 😊
+
+Authors: Gregory Roche and Claude Code. License: [AGPL-3.0-or-later](LICENSE).
+
+## Screenshots
+
+Notification at the top right of the screen when a cable is plugged in / unplugged:
+
+![COM1 plugged in: notification with "Open PuTTY" button](docs/screenshots/toast-plugged.png)
+
+![COM1 unplugged: notification](docs/screenshots/toast-unplugged.png)
+
+| Tray icon menu | Ports present (left click) |
+|---|---|
+| ![Tray menu](docs/screenshots/menu.png) | ![List of the COM ports present](docs/screenshots/list.png) |
+
+![About kcom](docs/screenshots/about.png)
+
+*Taken on a French Windows Server: hence "Oui / Non" buttons and the French device name.*
 
 ## Download
 
@@ -20,17 +40,19 @@ Authors: Gregory Roche and Claude Code.
     *Start with Windows* (checkbox, key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kcom`) /
     *Check for updates* / *About kcom* / *Exit*;
   - tooltip = ports present (e.g. `kcom : COM3 COM5`).
-- Plug in: popup "Plugged in: COM5 — USB-SERIAL CH340 (COM5)", **`COM5` copied to the
-  clipboard**, and the question "Open PuTTY on COM5 (9600,8,n,1,N)?":
-  - **Yes** starts `putty.exe -serial COM5 -sercfg 9600,8,n,1,N` (speed from the *PuTTY speed*
-    menu, saved in `HKCU\Software\kcom\Speed`; 8 data bits, no parity, 1 stop bit, no flow control);
-  - **No** just closes the popup (the port name stays in the clipboard).
+- Plug in: a **notification appears at the top right of the screen** ("COM5 plugged in", device
+  name), **`COM5` is copied to the clipboard**, and the notification has an
+  **Open PuTTY on COM5 (9600,8,n,1,N)** button, which starts
+  `putty.exe -serial COM5 -sercfg 9600,8,n,1,N` (speed from the *PuTTY speed* menu, saved in
+  `HKCU\Software\kcom\Speed`; 8 data bits, no parity, 1 stop bit, no flow control).
+- Unplug: notification "COM5 unplugged".
+- Notifications do not take the focus, close by themselves (20 s plugged, 6 s unplugged), stay
+  while the mouse is over them, close with ✕ or a right click, and stack when several ports change.
 - `putty.exe` is looked up in `HKCU\Software\kcom\PuttyPath`, then the `PATH`, then
   `Program Files\PuTTY` (64- and 32-bit); if not found, kcom asks for it once (file dialog) and
-  remembers it. Only a COM port appearing triggers the popup: other USB devices do nothing.
-- Unplug: popup "Unplugged: COM5 …".
+  remembers it. Only a COM port appearing or disappearing triggers a notification: other USB devices do nothing.
 - Log: `%LOCALAPPDATA%\kcom\kcom.log` (date, plugged/unplugged, port, name; update checks).
-- **About**: version, authors, repository address, and an offer to check for updates.
+- **About**: version, authors, slogan, repository address, and an offer to check for updates.
 - Command line:
   - `kcom.exe --list`: prints the COM ports to standard output and exits;
   - `kcom.exe --version`: prints the version;
@@ -44,8 +66,9 @@ Authors: Gregory Roche and Claude Code.
   `RegisterDeviceNotification` on all device interface classes. Idle CPU usage is zero.
 - On each event (after 500 ms, so the driver can start), kcom reads the *Ports* class once
   (SetupAPI, `PortName` value of the device key, started devices only — `DN_STARTED`) and compares
-  it with the previous list; a popup is shown only if a port appeared or disappeared.
-- The popup is a foreground `MessageBox` in a separate thread, so following events are still handled.
+  it with the previous list; a notification is shown only if a port appeared or disappeared.
+- The notification is a top-most borderless window (`WS_EX_NOACTIVATE`, Windows 11 rounded corners via DWM)
+  owned by the main thread; "Open PuTTY" runs in a separate thread, so following events are still handled.
 
 ## Updates
 
@@ -75,8 +98,19 @@ produces `dist/kcom.exe` and `dist/kcom.exe.sha256`, to attach to the GitHub rel
 
 ## History
 
+- 1.3.0 (2026-12-20): top-right notification instead of a dialog box (with "Open PuTTY" button),
+  AGPL-3.0-or-later license, slogan in *About*, screenshots in the README.
 - 1.2.0 (2026-12-20): "Open PuTTY" on plug-in (Yes/No popup), *PuTTY speed* menu, *Choose putty.exe...*.
 - 1.1.0 (2026-12-20): user interface, log and version resource in English.
 - 1.0.0 (2026-12-20): popup and clipboard on plug/unplug, tray icon, log, start with Windows,
   *About*, updates from GitHub releases, `--list`, `--version`, `--update`.
   Tests: `docs/tests.md`.
+
+## License
+
+Copyright (C) 2026 Gregory Roche and Claude Code.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, either version 3
+of the License, or (at your option) any later version. It is distributed WITHOUT ANY WARRANTY.
+See [LICENSE](LICENSE) (SPDX: `AGPL-3.0-or-later`).
