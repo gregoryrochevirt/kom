@@ -96,3 +96,4 @@ mingw runtime statically, the Rust build uses the Windows CRT DLLs).
 | Saved path is not a program | log "PuTTY could not be started (error 216)", dialog "kom — PuTTY could not be started: choose putty.exe"; PuTTY started |
 | `--version` / `--list` | `kom 1.5.0` / `COM1	Port de communication (COM1)` |
 | Version resource | "kom - plugged COM port (notification + clipboard)" / 1.5.0 |
+| Update from the C version: v1.4.2 `kom.exe --update` | "Version 1.5.0 is available (installed: 1.4.2)", installed; `--version` = `kom 1.5.0`, SHA-256 = release; second `--update` (now the Rust build): "kom is up to date (version 1.5.0)" |
