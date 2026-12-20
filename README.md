@@ -40,8 +40,8 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
     *Start with Windows* (checkbox, key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kom`) /
     *Check for updates* / *About kom* / *Exit*;
   - tooltip = ports present (e.g. `kom : COM3 COM5`).
-- Plug in: a **notification appears at the top right of the screen** ("COM5 plugged in", device
-  name), **`COM5` is copied to the clipboard**, and the notification has an
+- Plug in: a **notification appears at the top right of the screen** ("COM5 plugged in",
+  "Copied to the clipboard"), **`COM5` is copied to the clipboard**, and the notification has an
   **Open PuTTY on COM5 (9600,8,n,1,N)** button, which starts
   `putty.exe -serial COM5 -sercfg 9600,8,n,1,N` (speed from the *PuTTY speed* menu, saved in
   `HKCU\Software\kom\Speed`; 8 data bits, no parity, 1 stop bit, no flow control).
@@ -98,6 +98,7 @@ produces `dist/kom.exe` and `dist/kom.exe.sha256`, to attach to the GitHub relea
 
 ## History
 
+- 1.4.1 (2026-12-20): lighter notification: device name line removed, "Copied to the clipboard".
 - 1.4.0 (2026-12-20): renamed **kcom → kom** (executable, repositories, settings key, log folder);
   settings and *Start with Windows* of kcom are taken over automatically; kcom ≤ 1.3.0 updates itself to kom.
 - 1.3.0 (2026-12-20): top-right notification instead of a dialog box (with "Open PuTTY" button),

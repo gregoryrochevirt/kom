@@ -391,20 +391,15 @@ static void toast_paint(HWND h, Toast *t)
     TextOutW(dc, x, y, line, (int)wcslen(line));
 
     SelectObject(dc, g_f_small); SetTextColor(dc, RGB(160, 166, 172));
-    TextOutW(dc, rc.right - TOAST_PAD - 52, y + 3, L"kom", 4);
+    TextOutW(dc, rc.right - TOAST_PAD - 46, y + 3, L"kom", 3);
     SetRect(&t->close_rc, rc.right - TOAST_PAD - 14, y, rc.right - TOAST_PAD + 2, y + 18);
     SelectObject(dc, g_f_body); SetTextColor(dc, RGB(200, 204, 208));
     DrawTextW(dc, L"\x2715", 1, &t->close_rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
-    y += 28;
-    RECT tr = { x, y, rc.right - TOAST_PAD, y + 20 };
-    SetTextColor(dc, RGB(220, 224, 228));
-    DrawTextW(dc, t->name, -1, &tr, DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
     if (t->plugged) {
-        y += 22;
-        _snwprintf(line, 320, L"%ls copied to the clipboard", t->port); line[319] = 0;
+        y += 30;
         SetTextColor(dc, RGB(160, 166, 172));
-        TextOutW(dc, x, y, line, (int)wcslen(line));
+        TextOutW(dc, x, y, L"Copied to the clipboard", 23);
         y += 32;
         SetRect(&t->btn_rc, x, y, rc.right - TOAST_PAD, y + 32);
         HBRUSH bb = CreateSolidBrush(t->hover ? RGB(30, 140, 230) : RGB(0, 120, 212));
@@ -468,7 +463,7 @@ static void toast(BOOL plugged, const Port *p)
     if (!t) return;
     t->plugged = plugged;
     wcsncpy(t->port, p->port, 31); wcsncpy(t->name, p->name, 255);
-    int hgt = plugged ? 150 : 74;
+    int hgt = plugged ? 128 : 52;
     HWND h = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"kom_toast", L"kom",
                              WS_POPUP, 0, 0, TOAST_W, hgt, NULL, NULL, GetModuleHandleW(NULL), NULL);
     if (!h) { free(t); return; }

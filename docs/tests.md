@@ -55,3 +55,9 @@ Not checked on screen: rendering of the popups and of the *About* box.
 |---|---|
 | Old settings `HKCU\Software\kcom\Speed=115200` + Run value `kcom`, then start kom | `HKCU\Software\kom\Speed=115200`, `Software\kcom` removed; Run value `kom` = `"…\kom.exe"`, `kcom` removed |
 | Notifications, menu, About, list | titles and texts show "kom" (screenshots refreshed) |
+
+## 1.4.1 — lighter notification
+
+| Test | Result |
+|---|---|
+| COM1 unplugged / plugged in | "COM1 unplugged" (title only); "COM1 plugged in", "Copied to the clipboard", "Open PuTTY on COM1 (9600,8,n,1,N)" — screenshots refreshed |
