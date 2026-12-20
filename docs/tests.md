@@ -70,3 +70,29 @@ Interactive session, a Notepad window in the foreground, kom started with `PATH`
 |---|---|
 | No saved path, PuTTY not found, *Open PuTTY* clicked | file dialog "kom — putty.exe not found: where is it?" opens in the foreground (in front of Notepad); `putty.exe` chosen → PuTTY started with `-serial COM1 -sercfg 9600,8,n,1,N`, path saved in `HKCU\Software\kom\PuttyPath` |
 | Saved path = a file that is not a program | log "PuTTY could not be started (error 216)", then dialog "kom — PuTTY could not be started: choose putty.exe" in the foreground; real `putty.exe` chosen → PuTTY started, path saved |
+
+## Rust port vs C — 2026-12-20 (before 1.5.0, which switched kom to Rust)
+
+A Windows Server 2025 test machine (interactive session), two rounds each, same machine and same test COM1 port.
+`--list` = average of 50 runs (process start + SetupAPI enumeration + output); start = until the hidden window
+exists (5 runs); memory 3 s after start; notification = `Enable-PnpDevice` → notification window (includes the
+intended 500 ms delay); CPU = processor time used for 3 plug/unplug cycles.
+
+| Build | Size | `--list` | Start | Working set | Private memory | Notification | CPU (3 cycles) |
+|---|---|---|---|---|---|---|---|
+| C, round 1 | 256,000 B | 79.3 ms | 71 ms | 16.3 MB | 3.4 MB | 519 ms | 94 ms |
+| Rust, round 1 | 223,744 B | 71.7 ms | 139 ms | 11.2 MB | 1.9 MB | 526 ms | 109 ms |
+| C, round 2 | 256,000 B | 75.3 ms | 92 ms | 16.3 MB | 3.4 MB | 540 ms | 125 ms |
+| Rust, round 2 | 223,744 B | 76.8 ms | 98 ms | 11.2 MB | 2.0 MB | 530 ms | 156 ms |
+
+Same speed within measurement noise; the Rust build is smaller and uses less memory (the C build links the
+mingw runtime statically, the Rust build uses the Windows CRT DLLs).
+
+## 1.5.0 — Rust
+
+| Test | Result |
+|---|---|
+| Plug-in, *Open PuTTY*, PuTTY not found | dialog "kom — putty.exe not found: where is it?" in the foreground; PuTTY started with `-serial COM1 -sercfg 9600,8,n,1,N`, path saved |
+| Saved path is not a program | log "PuTTY could not be started (error 216)", dialog "kom — PuTTY could not be started: choose putty.exe"; PuTTY started |
+| `--version` / `--list` | `kom 1.5.0` / `COM1	Port de communication (COM1)` |
+| Version resource | "kom - plugged COM port (notification + clipboard)" / 1.5.0 |

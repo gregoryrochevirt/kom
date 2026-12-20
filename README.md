@@ -33,7 +33,7 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
 
 ## Usage
 
-- Run `kom.exe` (no installation, no admin rights, single ~240 KB executable).
+- Run `kom.exe` (no installation, no admin rights, single ~220 KB executable).
 - Tray icon (next to the clock):
   - **left click**: list of the COM ports present;
   - **right click**: *Ports present* / *PuTTY speed* (9600 to 115200) / *Choose putty.exe...* /
@@ -102,18 +102,26 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
 
 ## Build
 
-From Linux, with the `x86_64-w64-mingw32-gcc` cross-compiler (mingw-w64 or zig):
+kom is written in **Rust** (Win32 API through [`windows-sys`](https://crates.io/crates/windows-sys), no other
+runtime dependency). From Linux, with [`cargo-xwin`](https://github.com/rust-cross/cargo-xwin) and `llvm-rc`
+(version resource):
 
 ```sh
+cargo install cargo-xwin
 ./build.sh                                  # update repository: gregoryrochevirt/kom
 KOM_UPDATE_REPO=me/kom ./build.sh         # other repository; KOM_UPDATE_REPO= disables updates
+RC=/usr/lib/llvm-19/bin/llvm-rc ./build.sh  # if llvm-rc is not in the PATH
 ```
 
-The version is read from `VERSION` (→ generated `src/version.h` + version resource `src/kom.rc`);
-produces `dist/kom.exe` and `dist/kom.exe.sha256`, to attach to the GitHub release `vX.Y.Z`.
+The version is read from `VERSION` (copied into `Cargo.toml`; version resource from `src/kom.rc.in` by
+`build.rs`); produces `dist/kom.exe` and `dist/kom.exe.sha256`, to attach to the GitHub release `vX.Y.Z`.
+On Windows: `cargo build --release` (MSVC toolchain).
 
 ## History
 
+- 1.5.0 (2026-12-20): kom is now written in **Rust** (same features and behaviour as the C version 1.4.2,
+  same Win32 calls). Measured on Windows Server 2025: same speed, smaller executable (225 KB instead of 256 KB),
+  less memory (11 MB working set instead of 16 MB). Earlier versions update themselves to it.
 - 1.4.2 (2026-12-20): fix: when putty.exe was not found, the file dialog to locate it could fail to appear;
   it now opens directly, in front of the other windows, also when the saved putty.exe does not start.
 - 1.4.1 (2026-12-20): lighter notification: device name line removed, "Copied to the clipboard".

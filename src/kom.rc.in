@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Version resource; @VERSION@ / @VERSION_RC@ are filled in by build.rs.
 #include <winver.h>
-#include "version.h"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION KOM_VERSION_RC
-PRODUCTVERSION KOM_VERSION_RC
+FILEVERSION @VERSION_RC@
+PRODUCTVERSION @VERSION_RC@
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -12,10 +12,10 @@ BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "CompanyName", "Gregory Roche and Claude Code"
-      VALUE "FileDescription", "kom - plugged COM port (popup + clipboard)"
-      VALUE "FileVersion", KOM_VERSION
+      VALUE "FileDescription", "kom - plugged COM port (notification + clipboard)"
+      VALUE "FileVersion", "@VERSION@"
       VALUE "ProductName", "kom"
-      VALUE "ProductVersion", KOM_VERSION
+      VALUE "ProductVersion", "@VERSION@"
       VALUE "OriginalFilename", "kom.exe"
       VALUE "LegalCopyright", "Gregory Roche and Claude Code"
     END
