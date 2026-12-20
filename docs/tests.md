@@ -32,3 +32,10 @@ Not checked on screen: rendering of the popups and of the *About* box.
 | `--list` (1.1.0) | `No COM port present.` |
 | Second `--update` | `kcom is up to date (version 1.1.0).` |
 | Tray (published 1.0.0): update popup → Yes | Yes at +0.3 s, new instance `--updated` shows the English popup "kcom — serial port" at +0.7 s, executable now 1.1.0 |
+
+## 1.2.0 — "Open PuTTY" from the plug-in popup
+
+| Test | Result |
+|---|---|
+| COM1 disabled then enabled (PnP) | popup "Plugged in: COM1 … Open PuTTY on COM1 (9600,8,n,1,N)?" (Yes/No) |
+| Yes | `"C:\Program Files\PuTTY\putty.exe" -serial COM1 -sercfg 9600,8,n,1,N` started; PuTTY main window (class `PuTTY`), no error dialog; log line `putty COM1 9600,8,n,1,N …` |

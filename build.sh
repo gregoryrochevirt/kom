@@ -13,7 +13,7 @@ printf '#define KCOM_VERSION "%s"\n#define KCOM_VERSION_RC %s\n#define KCOM_UPDA
   "$V" "$RC" "$REPO" > src/version.h
 x86_64-w64-mingw32-gcc -O2 -municode -static -Wall -Wextra -Wl,--subsystem,windows \
   -o dist/kcom.exe src/kcom.c src/kcom.rc \
-  -lsetupapi -lcfgmgr32 -lshell32 -luser32 -ladvapi32 -lwinhttp -lbcrypt
+  -lsetupapi -lcfgmgr32 -lshell32 -luser32 -ladvapi32 -lwinhttp -lbcrypt -lcomdlg32
 rm -f dist/*.pdb
 (cd dist && sha256sum kcom.exe | cut -d' ' -f1 > kcom.exe.sha256)
 echo "kcom $V: $(stat -c %s dist/kcom.exe) bytes, sha256 $(cat dist/kcom.exe.sha256)"

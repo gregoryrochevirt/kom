@@ -16,12 +16,18 @@ Authors: Gregory Roche and Claude Code.
 - Run `kcom.exe` (no installation, no admin rights, single ~240 KB executable).
 - Tray icon (next to the clock):
   - **left click**: list of the COM ports present;
-  - **right click**: *Ports present* / *Start with Windows* (checkbox, key
-    `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kcom`) / *Check for updates* /
-    *About kcom* / *Exit*;
+  - **right click**: *Ports present* / *PuTTY speed* (9600 to 115200) / *Choose putty.exe...* /
+    *Start with Windows* (checkbox, key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kcom`) /
+    *Check for updates* / *About kcom* / *Exit*;
   - tooltip = ports present (e.g. `kcom : COM3 COM5`).
-- Plug in: popup "Plugged in: COM5 — USB-SERIAL CH340 (COM5)" and **`COM5` copied to the
-  clipboard** → Ctrl+V into PuTTY's *Serial line*.
+- Plug in: popup "Plugged in: COM5 — USB-SERIAL CH340 (COM5)", **`COM5` copied to the
+  clipboard**, and the question "Open PuTTY on COM5 (9600,8,n,1,N)?":
+  - **Yes** starts `putty.exe -serial COM5 -sercfg 9600,8,n,1,N` (speed from the *PuTTY speed*
+    menu, saved in `HKCU\Software\kcom\Speed`; 8 data bits, no parity, 1 stop bit, no flow control);
+  - **No** just closes the popup (the port name stays in the clipboard).
+- `putty.exe` is looked up in `HKCU\Software\kcom\PuttyPath`, then the `PATH`, then
+  `Program Files\PuTTY` (64- and 32-bit); if not found, kcom asks for it once (file dialog) and
+  remembers it. Only a COM port appearing triggers the popup: other USB devices do nothing.
 - Unplug: popup "Unplugged: COM5 …".
 - Log: `%LOCALAPPDATA%\kcom\kcom.log` (date, plugged/unplugged, port, name; update checks).
 - **About**: version, authors, repository address, and an offer to check for updates.
@@ -69,6 +75,7 @@ produces `dist/kcom.exe` and `dist/kcom.exe.sha256`, to attach to the GitHub rel
 
 ## History
 
+- 1.2.0 (2026-12-20): "Open PuTTY" on plug-in (Yes/No popup), *PuTTY speed* menu, *Choose putty.exe...*.
 - 1.1.0 (2026-12-20): user interface, log and version resource in English.
 - 1.0.0 (2026-12-20): popup and clipboard on plug/unplug, tray icon, log, start with Windows,
   *About*, updates from GitHub releases, `--list`, `--version`, `--update`.
