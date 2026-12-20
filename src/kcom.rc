@@ -8,19 +8,19 @@ FILETYPE VFT_APP
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
-    BLOCK "040C04B0"
+    BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "Gregory Roche et Claude Code"
-      VALUE "FileDescription", "kcom - port COM branché (popup + presse-papiers)"
+      VALUE "CompanyName", "Gregory Roche and Claude Code"
+      VALUE "FileDescription", "kcom - plugged COM port (popup + clipboard)"
       VALUE "FileVersion", KCOM_VERSION
       VALUE "ProductName", "kcom"
       VALUE "ProductVersion", KCOM_VERSION
       VALUE "OriginalFilename", "kcom.exe"
-      VALUE "LegalCopyright", "Gregory Roche et Claude Code"
+      VALUE "LegalCopyright", "Gregory Roche and Claude Code"
     END
   END
   BLOCK "VarFileInfo"
   BEGIN
-    VALUE "Translation", 0x040C, 1200
+    VALUE "Translation", 0x0409, 1200
   END
 END

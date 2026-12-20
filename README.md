@@ -3,20 +3,20 @@
 When you plug in a serial or USB-serial cable, kcom tells you which COM port to enter in PuTTY
 (*Connection type: Serial > Serial line*) and copies it to the clipboard.
 
-Authors: Gregory Roche and Claude Code. User interface in French.
+Authors: Gregory Roche and Claude Code.
 
 ## Usage
 
 - Run `kcom.exe` (no installation, no admin rights, single ~240 KB executable).
 - Tray icon (next to the clock):
   - **left click**: list of the COM ports present;
-  - **right click**: *Ports présents* (ports present) / *Lancer au démarrage de Windows*
-    (start with Windows, checkbox, key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kcom`) /
-    *Rechercher une mise à jour* (check for updates) / *À propos de kcom* (about) / *Quitter* (exit);
+  - **right click**: *Ports present* / *Start with Windows* (checkbox, key
+    `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kcom`) / *Check for updates* /
+    *About kcom* / *Exit*;
   - tooltip = ports present (e.g. `kcom : COM3 COM5`).
-- Plug in: popup « Branché : COM5 — USB-SERIAL CH340 (COM5) » and **`COM5` copied to the
+- Plug in: popup "Plugged in: COM5 — USB-SERIAL CH340 (COM5)" and **`COM5` copied to the
   clipboard** → Ctrl+V into PuTTY's *Serial line*.
-- Unplug: popup « Débranché : COM5 … ».
+- Unplug: popup "Unplugged: COM5 …".
 - Log: `%LOCALAPPDATA%\kcom\kcom.log` (date, plugged/unplugged, port, name; update checks).
 - **About**: version, authors, repository address, and an offer to check for updates.
 - Command line:
@@ -41,10 +41,10 @@ Authors: Gregory Roche and Claude Code. User interface in French.
   attached files `kcom.exe` and `kcom.exe.sha256`). Anonymous access, no token in the executable.
 - At startup (silently) and on demand: `GET https://api.github.com/repos/<repo>/releases/latest`,
   `tag_name` compared with the executable's version.
-- If newer: popup « install? » → download of
+- If newer: popup "Download and install now?" → download of
   `https://github.com/<repo>/releases/download/vX.Y.Z/kcom.exe` and `.sha256`, SHA-256 check,
   `kcom.exe.new` written next to the executable, swap `kcom.exe` → `kcom.exe.old`,
-  `kcom.exe.new` → `kcom.exe`, restart (`--updated`, popup « updated »), `.old` removed at next start.
+  `kcom.exe.new` → `kcom.exe`, restart (`--updated`, popup "kcom updated"), `.old` removed at next start.
 - The executable must be in a folder the user can write to (not `Program Files`).
 - Other repository (`owner/repo`): environment variable `KCOM_UPDATE_REPO`, otherwise the
   `UpdateRepo` value (REG_SZ) under `HKCU\Software\kcom`, otherwise the one set at build time.
@@ -63,6 +63,7 @@ produces `dist/kcom.exe` and `dist/kcom.exe.sha256`, to attach to the GitHub rel
 
 ## History
 
+- 1.1.0 (2026-12-20): user interface, log and version resource in English.
 - 1.0.0 (2026-12-20): popup and clipboard on plug/unplug, tray icon, log, start with Windows,
   *About*, updates from GitHub releases, `--list`, `--version`, `--update`.
   Tests: `docs/tests.md`.

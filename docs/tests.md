@@ -1,24 +1,25 @@
-# Tests de kcom
+# kcom tests
 
-## 1.0.0 — Windows Server 2025 (VM, port série virtuel COM1 `ACPI\PNP0501\1`)
+Test machine: Windows Server 2025 VM, virtual serial port COM1 (`ACPI\PNP0501\1`), no interactive
+session (dialog clicks sent by a script running in the same window station).
 
-| Test | Résultat |
+## 1.0.0 — COM port detection
+
+| Test | Result |
 |---|---|
-| `kcom.exe --list` sans port | `Aucun port COM présent.` |
-| `Disable-PnpDevice` COM1 (kcom lancé) | journal : `debranche COM1 Port de communication (COM1)` |
-| `Enable-PnpDevice` COM1 | journal : `branche COM1 Port de communication (COM1)` |
-| Source de mise à jour injoignable | journal : `mise-a-jour verification impossible (HTTP 0) …` |
-| `kcom.exe --update` (exe de test en 0.9.0, release 1.0.0 publiée) | `Version 1.0.0 disponible` → `Mise à jour installée`, exit 0 ; `--version` = `kcom 1.0.0`, FileVersion 1.0.0, SHA-256 = celui publié |
-| 2ᵉ `--update` | `kcom est à jour (version 1.0.0).` |
-| Icône (0.9.0) : popup « Version 1.0.0 disponible » → Oui | nouvelle instance `kcom.exe --updated` + popup « kcom mis à jour » en ~1 s, exe en 1.0.0, `kcom.exe.old` supprimé |
+| `kcom.exe --list` with no port | `No COM port present.` (1.0.0: French text) |
+| `Disable-PnpDevice` COM1 (kcom running) | log: `unplugged COM1 Port de communication (COM1)` |
+| `Enable-PnpDevice` COM1 | log: `plugged COM1 Port de communication (COM1)` |
 
-Non vérifié à l'écran : affichage des popups et du menu *À propos* (tests sans session interactive ;
-les clics ont été envoyés par script).
+(1.0.0 logged `debranche` / `branche`; the device name comes from Windows, here a French system.)
 
-## 1.0.0 — mise à jour depuis les releases GitHub (Windows Server 2025, accès Internet)
+## 1.0.0 — updates
 
-| Test | Résultat |
+| Test | Result |
 |---|---|
-| `kcom.exe --update` (exe de test 0.9.0) | `Version 1.0.0 disponible` → `Mise à jour installée`, exit 0 ; `--version` = `kcom 1.0.0`, SHA-256 `d0bf0d8b…ada9e8` = fichier de la release (téléchargement redirigé vers `release-assets.githubusercontent.com`) |
-| 2ᵉ `--update` | `kcom est à jour (version 1.0.0).` |
-| Icône (0.9.0) : popup → Oui | Oui à +0,5 s, nouvelle instance `--updated` + popup « kcom mis à jour » à +0,9 s, exe en 1.0.0, `.old` supprimé |
+| Update source unreachable | log: update check failed (HTTP 0) |
+| `kcom.exe --update` (test build 0.9.0, GitHub release 1.0.0) | "Version 1.0.0 is available" → "Update installed", exit 0; `--version` = `kcom 1.0.0`, SHA-256 `d0bf0d8b…ada9e8` = release file (download redirected to `release-assets.githubusercontent.com`) |
+| Second `--update` | "kcom is up to date (version 1.0.0)." |
+| Tray (0.9.0): update popup → Yes | Yes at +0.5 s, new instance `kcom.exe --updated` + "kcom updated" popup at +0.9 s, executable now 1.0.0, `kcom.exe.old` removed |
+
+Not checked on screen: rendering of the popups and of the *About* box.

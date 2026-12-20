@@ -56,7 +56,7 @@
 #define WIDEN2(x) L##x
 #define WIDEN(x)  WIDEN2(x)
 #define VERSION_W WIDEN(KCOM_VERSION)
-#define AUTHORS       L"Gregory Roche et Claude Code"
+#define AUTHORS       L"Gregory Roche and Claude Code"
 #define MAX_PORTS  256
 
 typedef struct { wchar_t port[32]; wchar_t name[256]; } Port;
@@ -118,7 +118,7 @@ static const Port *find(const Port *a, int n, const wchar_t *port)
 static void list_text(wchar_t *buf, size_t cap)
 {
     buf[0] = 0;
-    if (g_count == 0) { wcsncat(buf, L"Aucun port COM présent.", cap - 1); return; }
+    if (g_count == 0) { wcsncat(buf, L"No COM port present.", cap - 1); return; }
     for (int i = 0; i < g_count; i++) {
         wchar_t line[320];
         _snwprintf(line, 320, L"%ls\t%ls\n", g_ports[i].port, g_ports[i].name);
@@ -132,7 +132,7 @@ static void list_text(wchar_t *buf, size_t cap)
 static DWORD WINAPI popup_thread(LPVOID arg)
 {
     wchar_t *msg = arg;
-    MessageBoxW(NULL, msg, APP_NAME L" — port série",
+    MessageBoxW(NULL, msg, APP_NAME L" — serial port",
                 MB_OK | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND);
     free(msg);
     return 0;
@@ -228,16 +228,16 @@ static void refresh(HWND w)
     for (int i = 0; i < n; i++)
         if (!find(g_ports, g_count, now[i].port)) {
             wchar_t l[320];
-            _snwprintf(l, 320, L"Branché : %ls\n%ls\n\n", now[i].port, now[i].name); l[319] = 0;
+            _snwprintf(l, 320, L"Plugged in: %ls\n%ls\n\n", now[i].port, now[i].name); l[319] = 0;
             wcsncat(msg, l, 4095 - wcslen(msg));
             if (nadd++ == 0) wcscpy(added, now[i].port);
-            log_line(L"branche", &now[i]);
+            log_line(L"plugged", &now[i]);
         }
     for (int i = 0; i < g_count; i++)
         if (!find(now, n, g_ports[i].port)) {
             wchar_t l[320];
-            _snwprintf(l, 320, L"Débranché : %ls\n%ls\n\n", g_ports[i].port, g_ports[i].name); l[319] = 0;
-            log_line(L"debranche", &g_ports[i]);
+            _snwprintf(l, 320, L"Unplugged: %ls\n%ls\n\n", g_ports[i].port, g_ports[i].name); l[319] = 0;
+            log_line(L"unplugged", &g_ports[i]);
             wcsncat(msg, l, 4095 - wcslen(msg));
         }
 
@@ -246,7 +246,7 @@ static void refresh(HWND w)
 
     /* infobulle de l'icône = ports présents */
     wchar_t tip[128] = APP_NAME L" :";
-    if (n == 0) wcscat(tip, L" aucun port");
+    if (n == 0) wcscat(tip, L" no port");
     for (int i = 0; i < n && wcslen(tip) + 8 < 127; i++) { wcscat(tip, L" "); wcscat(tip, now[i].port); }
     wcsncpy(g_nid.szTip, tip, 127);
     g_nid.uFlags = NIF_TIP;
@@ -256,7 +256,7 @@ static void refresh(HWND w)
     if (nadd) {
         clipboard(w, added);
         wchar_t l[160];
-        _snwprintf(l, 160, L"« %ls » copié dans le presse-papiers (PuTTY > Serial line).", added); l[159] = 0;
+        _snwprintf(l, 160, L"\"%ls\" copied to the clipboard (PuTTY > Serial line).", added); l[159] = 0;
         wcsncat(msg, l, 4095 - wcslen(msg));
     }
     popup(msg);
@@ -378,10 +378,10 @@ static int ask(const wchar_t *msg, UINT type)
 {
     {
         wchar_t l[1100];
-        _snwprintf(l, 1100, L"mise-a-jour %ls", msg); l[1099] = 0;
+        _snwprintf(l, 1100, L"update %ls", msg); l[1099] = 0;
         log_text(l);
     }
-    if (!g_cli) return MessageBoxW(NULL, msg, APP_NAME L" — mise à jour", type | MB_TOPMOST);
+    if (!g_cli) return MessageBoxW(NULL, msg, APP_NAME L" — update", type | MB_TOPMOST);
     char u[4096]; DWORD wr;
     int n = WideCharToMultiByte(CP_UTF8, 0, msg, -1, u, sizeof u - 1, NULL, NULL);
     HANDLE so = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -397,7 +397,7 @@ static DWORD WINAPI update_thread(LPVOID arg)
     char *body = NULL; DWORD len = 0;
     update_repo(base, 512);
     if (!base[0]) {
-        if (interactive) ask(L"Aucune source de mise à jour configurée.", MB_OK | MB_ICONINFORMATION);
+        if (interactive) ask(L"No update source configured.", MB_OK | MB_ICONINFORMATION);
         goto done;
     }
 
@@ -411,11 +411,11 @@ static DWORD WINAPI update_thread(LPVOID arg)
     long remote = ver_num(tag), local = ver_num(KCOM_VERSION);
     if (code != 200 || remote < 0) {
         if (!interactive) {
-            _snwprintf(msg, 1024, L"mise-a-jour verification impossible (HTTP %d) %ls", code, url); msg[1023] = 0;
+            _snwprintf(msg, 1024, L"update check failed (HTTP %d) %ls", code, url); msg[1023] = 0;
             log_text(msg);
         }
         if (interactive) {
-            _snwprintf(msg, 1024, L"Impossible de lire la dernière version sur GitHub.\n%ls\n(HTTP %d)", url, code); msg[1023] = 0;
+            _snwprintf(msg, 1024, L"Could not read the latest version from GitHub.\n%ls\n(HTTP %d)", url, code); msg[1023] = 0;
             ask(msg, MB_OK | MB_ICONWARNING);
         }
         goto done;
@@ -423,12 +423,12 @@ static DWORD WINAPI update_thread(LPVOID arg)
     const char *ver = tag[0] == 'v' || tag[0] == 'V' ? tag + 1 : tag;
     if (remote <= local) {
         if (interactive) {
-            _snwprintf(msg, 1024, L"kcom est à jour (version %hs).", KCOM_VERSION); msg[1023] = 0;
+            _snwprintf(msg, 1024, L"kcom is up to date (version %hs).", KCOM_VERSION); msg[1023] = 0;
             ask(msg, MB_OK | MB_ICONINFORMATION);
         }
         goto done;
     }
-    _snwprintf(msg, 1024, L"Version %hs disponible (installée : %hs).\n\nTélécharger et installer maintenant ?\nkcom redémarrera tout seul.",
+    _snwprintf(msg, 1024, L"Version %hs is available (installed: %hs).\n\nDownload and install now?\nkcom will restart by itself.",
                ver, KCOM_VERSION); msg[1023] = 0;
     if (ask(msg, MB_YESNO | MB_ICONQUESTION) != IDYES) goto done;
 
@@ -442,8 +442,8 @@ static DWORD WINAPI update_thread(LPVOID arg)
     BOOL ok = c1 == 200 && c2 == 200 && sum_len >= 64 && exe_len > 1024
            && exe[0] == 'M' && exe[1] == 'Z' && sha256_hex(exe, exe_len, hex) && _strnicmp(hex, sum, 64) == 0;
     if (!ok) {
-        _snwprintf(msg, 1024, L"Téléchargement de la version %hs refusé (HTTP %d / %d, empreinte SHA-256 %ls).",
-                   ver, c1, c2, (c1 == 200 && c2 == 200) ? L"différente" : L"non vérifiée"); msg[1023] = 0;
+        _snwprintf(msg, 1024, L"Download of version %hs rejected (HTTP %d / %d, SHA-256 checksum %ls).",
+                   ver, c1, c2, (c1 == 200 && c2 == 200) ? L"mismatch" : L"not verified"); msg[1023] = 0;
         ask(msg, MB_OK | MB_ICONERROR);
         free(exe); free(sum);
         goto done;
@@ -457,7 +457,7 @@ static DWORD WINAPI update_thread(LPVOID arg)
     free(exe); free(sum);
     if (!w_ok) {
         DeleteFileW(np);
-        _snwprintf(msg, 1024, L"Écriture impossible : %ls\n(erreur %lu ; dossier protégé ? placer kcom.exe dans un dossier de l'utilisateur)",
+        _snwprintf(msg, 1024, L"Cannot write: %ls\n(error %lu; protected folder? put kcom.exe in a user folder)",
                    np, GetLastError()); msg[1023] = 0;
         ask(msg, MB_OK | MB_ICONERROR);
         goto done;
@@ -503,17 +503,17 @@ static DWORD WINAPI about_thread(LPVOID arg)
     wchar_t msg[1024], src[400] = L"";
     wchar_t repo[256];
     update_repo(repo, 256);
-    if (repo[0]) { _snwprintf(src, 400, L"Source : https://github.com/%ls\n", repo); src[399] = 0; }
+    if (repo[0]) { _snwprintf(src, 400, L"Source: https://github.com/%ls\n", repo); src[399] = 0; }
     _snwprintf(msg, 1024,
         L"kcom — version %hs\n\n"
-        L"Affiche le port COM d'un câble série / USB-série branché\n"
-        L"et le copie dans le presse-papiers (PuTTY > Serial line).\n\n"
-        L"Auteurs : %ls\n"
+        L"Shows the COM port of a plugged-in serial / USB-serial cable\n"
+        L"and copies it to the clipboard (PuTTY > Serial line).\n\n"
+        L"Authors: %ls\n"
         L"%ls\n"
-        L"Rechercher une mise à jour ?",
+        L"Check for updates?",
         KCOM_VERSION, AUTHORS, src);
     msg[1023] = 0;
-    if (MessageBoxW(NULL, msg, L"À propos de kcom", MB_YESNO | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES)
+    if (MessageBoxW(NULL, msg, L"About kcom", MB_YESNO | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES)
         update_check(TRUE);
     return 0;
 }
@@ -529,13 +529,13 @@ static void show_about(void)
 static void show_menu(HWND w)
 {
     HMENU m = CreatePopupMenu();
-    AppendMenuW(m, MF_STRING, IDM_LIST, L"Ports présents");
-    AppendMenuW(m, MF_STRING | (autostart_get() ? MF_CHECKED : 0), IDM_AUTO, L"Lancer au démarrage de Windows");
+    AppendMenuW(m, MF_STRING, IDM_LIST, L"Ports present");
+    AppendMenuW(m, MF_STRING | (autostart_get() ? MF_CHECKED : 0), IDM_AUTO, L"Start with Windows");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING, IDM_UPDATE, L"Rechercher une mise à jour");
-    AppendMenuW(m, MF_STRING, IDM_ABOUT, L"À propos de kcom");
+    AppendMenuW(m, MF_STRING, IDM_UPDATE, L"Check for updates");
+    AppendMenuW(m, MF_STRING, IDM_ABOUT, L"About kcom");
     AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING, IDM_QUIT, L"Quitter");
+    AppendMenuW(m, MF_STRING, IDM_QUIT, L"Exit");
     POINT pt; GetCursorPos(&pt);
     SetForegroundWindow(w);
     TrackPopupMenu(m, TPM_RIGHTBUTTON, pt.x, pt.y, 0, w, NULL);
@@ -584,7 +584,7 @@ static LRESULT CALLBACK wndproc(HWND w, UINT msg, WPARAM wp, LPARAM lp)
         if (update_swap(g_mtx)) { DestroyWindow(w); return 0; }
         Shell_NotifyIconW(NIM_ADD, &g_nid);
         InterlockedExchange(&g_upd_busy, 0);
-        popup(L"Mise à jour : remplacement de kcom.exe impossible, version actuelle conservée.");
+        popup(L"Update: could not replace kcom.exe, current version kept.");
         return 0;
     case WM_DESTROY:
         Shell_NotifyIconW(NIM_DELETE, &g_nid);
@@ -630,9 +630,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
         wchar_t cur[MAX_PATH], old[MAX_PATH], nw[MAX_PATH];
         exe_path(cur, L""); exe_path(old, L".old"); exe_path(nw, L".new");
         DeleteFileW(old);
-        if (!MoveFileExW(cur, old, MOVEFILE_REPLACE_EXISTING)) { ask(L"Remplacement impossible (renommage de l'exe).", MB_OK); return 2; }
-        if (!MoveFileExW(nw, cur, MOVEFILE_REPLACE_EXISTING)) { MoveFileExW(old, cur, 0); ask(L"Remplacement impossible (nouvel exe).", MB_OK); return 2; }
-        ask(L"Mise à jour installée (l'ancien exe sera supprimé au prochain lancement).", MB_OK);
+        if (!MoveFileExW(cur, old, MOVEFILE_REPLACE_EXISTING)) { ask(L"Replacement failed (renaming the executable).", MB_OK); return 2; }
+        if (!MoveFileExW(nw, cur, MOVEFILE_REPLACE_EXISTING)) { MoveFileExW(old, cur, 0); ask(L"Replacement failed (new executable).", MB_OK); return 2; }
+        ask(L"Update installed (the old executable will be removed at next start).", MB_OK);
         return 0;
     }
     BOOL updated = cmd && wcsstr(cmd, L"--updated");
@@ -641,7 +641,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     HANDLE mtx = g_mtx = CreateMutexW(NULL, FALSE, L"Local\\kcom-single-instance");
     DWORD wres = mtx ? WaitForSingleObject(mtx, updated ? 15000 : 0) : WAIT_FAILED;
     if (wres != WAIT_OBJECT_0 && wres != WAIT_ABANDONED) {
-        MessageBoxW(NULL, L"kcom tourne déjà (icône dans la zone de notification).",
+        MessageBoxW(NULL, L"kcom is already running (icon in the notification area).",
                     APP_NAME, MB_OK | MB_ICONINFORMATION);
         return 0;
     }
@@ -675,7 +675,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show)
     refresh(w);
     if (updated) {
         wchar_t m2[128];
-        _snwprintf(m2, 128, L"kcom mis à jour : version %hs.", KCOM_VERSION); m2[127] = 0;
+        _snwprintf(m2, 128, L"kcom updated: version %hs.", KCOM_VERSION); m2[127] = 0;
         popup(m2);
     } else {
         update_check(FALSE);   /* vérification silencieuse au démarrage : ne parle que si une version existe */
