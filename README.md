@@ -5,6 +5,12 @@ When you plug in a serial or USB-serial cable, kcom tells you which COM port to 
 
 Authors: Gregory Roche and Claude Code.
 
+## Download
+
+- **[kcom.exe](https://github.com/gregoryrochevirt/kcom/releases/latest/download/kcom.exe)** — latest version, single executable
+- **[kcom-win64.zip](https://github.com/gregoryrochevirt/kcom/releases/latest/download/kcom-win64.zip)** — same, zipped with README and SHA-256 checksum
+- All versions: [Releases](https://github.com/gregoryrochevirt/kcom/releases)
+
 ## Usage
 
 - Run `kcom.exe` (no installation, no admin rights, single ~240 KB executable).
