@@ -1,5 +1,5 @@
 dist/
 src/version.h
 *.pdb
-# fichiers locaux non publiés
+# local files, not published
 .local/
