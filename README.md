@@ -3,11 +3,12 @@
 When you plug in a serial or USB-serial cable, kom tells you which COM port to enter in PuTTY
 (*Connection type: Serial > Serial line*) and copies it to the clipboard.
 
-> **Artificial intelligence is amazing: just don't trust it.**
+> **Artificial intelligence is amazing — don't trust it.**
 > kom was written with the help of an AI: for all its talents, it sometimes gets things wrong,
 > exactly like humans do. Check your backups 😊
 
-Authors: Gregory Roche and Claude Code. License: [AGPL-3.0-or-later](LICENSE).
+Authors: Gregory Roche and Claude Code. License: [AGPL-3.0-or-later](LICENSE)
+([full text](https://www.gnu.org/licenses/agpl-3.0.html)). Source code: <https://github.com/gregoryrochevirt/kom>.
 
 ## Screenshots
 
@@ -40,7 +41,8 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
   - **left click**: list of the COM ports present;
   - **right click**: *Ports present* / *PuTTY speed* (9600 to 115200) / *Choose putty.exe...* /
     *Start with Windows* (checkbox, key `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\kom`) /
-    *Check for updates* / *Check for updates at startup* (checkbox, value `CheckAtStartup`) / *About kom* / *Exit*;
+    *Check for updates* / *Check for updates at startup* (checkbox, value `CheckAtStartup`) /
+    *Notification theme* (Auto / Light / Dark, value `Theme`) / *Network ports* / *About kom* / *Exit*;
   - tooltip = ports present (e.g. `kom : COM3 COM5`).
 - Plug in: a **notification appears at the top right of the screen** ("COM5 plugged in",
   "Copied to the clipboard"), **`COM5` is copied to the clipboard**, and the notification has an
@@ -50,11 +52,16 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
 - Unplug: notification "COM5 unplugged".
 - Notifications do not take the focus, close by themselves (20 s plugged, 6 s unplugged), stay
   while the mouse is over them, close with ✕ or a right click, and stack when several ports change.
+- Notification theme: **Auto** (default) follows the Windows app theme (*Settings › Personalization › Colors*),
+  read again each time a notification is drawn; *Light* or *Dark* forces it (`HKCU\Software\kom\Theme`).
 - `putty.exe` is looked up in `HKCU\Software\kom\PuttyPath`, then the `PATH`, then
   `Program Files\PuTTY` (64- and 32-bit); if not found, or if the saved file does not start, kom opens
   a file dialog in front of the other windows to choose `putty.exe`, and remembers it. Only a COM port appearing or disappearing triggers a notification: other USB devices do nothing.
 - Log: `%LOCALAPPDATA%\kom\kom.log` (date, plugged/unplugged, port, name; update checks).
-- **About**: version, authors, slogan, repository address, and an offer to check for updates.
+- **About**: name and version, authors, license (AGPL-3.0-or-later, link to its text), source code address,
+  slogan, and an offer to check for updates. In French when Windows is displayed in French, otherwise in English.
+- **Network ports**: the ports kom uses (none inbound, HTTPS 443/TCP outbound for updates) and a link to
+  [docs/ports.en.md](docs/ports.en.md) (diagrams, firewall rules).
 - Command line:
   - `kom.exe --list`: prints the COM ports to standard output and exits;
   - `kom.exe --version`: prints the version;
@@ -76,6 +83,24 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
 
   Updates replace the file in place, so the exclusion keeps working. On a PC managed by Intune / GPO,
   the exclusion has to be added in that policy.
+
+## Network ports
+
+kom **listens on no port** (neither TCP nor UDP): no inbound firewall rule is needed. Its only network traffic is
+the optional update check, outbound HTTPS through WinHTTP (system proxy used when set):
+
+| Destination | Port | Protocol | When | Required |
+|---|---|---|---|---|
+| `api.github.com` | 443 | TCP (TLS) | update check: at startup (can be turned off) and on demand | no |
+| `github.com` | 443 | TCP (TLS) | download of `kom.exe` + `kom.exe.sha256` (302 redirect) | no |
+| `release-assets.githubusercontent.com` | 443 | TCP (TLS) | redirect target of the download | no |
+
+PuTTY is started locally on the COM port (serial link, no network). With an empty update repository
+(`KOM_UPDATE_REPO` / `HKCU\Software\kom\UpdateRepo`) kom makes no network call at all.
+Full page with deployment diagrams and ready-to-copy firewall rules: [docs/ports.en.md](docs/ports.en.md)
+(French: [docs/ports.md](docs/ports.md), standalone page: [docs/ports.html](docs/ports.html)).
+
+![Windows computer with Internet access](docs/images/ports-poste-en.svg)
 
 ## How it works
 
@@ -123,8 +148,18 @@ The version is read from `VERSION` (copied into `Cargo.toml`; version resource f
 `build.rs`); produces `dist/kom.exe` and `dist/kom.exe.sha256`, to attach to the GitHub release `vX.Y.Z`.
 On Windows: `cargo build --release` (MSVC toolchain).
 
+Ports page: the flows are described once in `tools/docs/ports_data.py`; `python3 tools/docs/schema-ports.py`
+regenerates `docs/ports.md`, `docs/ports.en.md`, `docs/ports.html` and the diagrams `docs/images/ports-*.svg`;
+`python3 -m pytest tools/docs` checks them (links attached to their boxes, texts inside their boxes, fonts >= 12 px;
+the text measurement needs Playwright + Chromium, otherwise that test is skipped).
+
 ## History
 
+- 1.6.0 (2026-12-25): tray menu *Network ports* (ports used, link to the ports page); *About* completed (authors,
+  license and its link, source code address, exact slogan), shown in French when Windows is in French;
+  notification in a light or dark theme: *Notification theme* menu, Auto (follows the Windows app theme, default) /
+  Light / Dark, `HKCU\Software\kom\Theme`; ports page `docs/ports.md` / `docs/ports.en.md` / `docs/ports.html`
+  with diagrams generated by `tools/docs/schema-ports.py` and checked by `tools/docs/test_ports_schemas.py`.
 - 1.5.1 (2026-12-20): the update check at startup can be turned off (tray menu *Check for updates at startup*,
   `HKCU\Software\kom\CheckAtStartup` = 0); release executables are built by GitHub Actions; code signing policy
   (SignPath Foundation application).

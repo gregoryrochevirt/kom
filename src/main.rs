@@ -10,7 +10,9 @@
 //! putty.exe: HKCU\Software\kom\PuttyPath, otherwise PATH, otherwise Program Files\PuTTY, otherwise chosen in a
 //! file dialog. Speed: HKCU\Software\kom\Speed (default 9600).
 //! Tray icon: click = ports present; right-click menu = Ports present / PuTTY speed / Choose putty.exe /
-//! Start with Windows / Check for updates / About / Exit.
+//! Start with Windows / Check for updates / Notification theme (Auto / Light / Dark, HKCU\Software\kom\Theme) /
+//! Network ports / About / Exit. The About and Network ports boxes
+//! follow the Windows display language (French or English).
 //! Updates from the GitHub releases of "owner/repo" (latest release, kom.exe + kom.exe.sha256, SHA-256 checked,
 //! executable replaced in place then restarted). Repository: environment variable KOM_UPDATE_REPO, otherwise
 //! HKCU\Software\kom\UpdateRepo, otherwise the value set at build time (build.sh; empty = updates disabled).
@@ -52,6 +54,9 @@ const APP_NAME: &str = "kom";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const UPDATE_REPO_DEFAULT: &str = match option_env!("KOM_UPDATE_REPO") { Some(r) => r, None => "" };
 const AUTHORS: &str = "Gregory Roche and Claude Code";
+const AUTHORS_FR: &str = "Gregory Roche et Claude Code";
+const LICENSE: &str = "AGPL-3.0-or-later";
+const LICENSE_URL: &str = "https://www.gnu.org/licenses/agpl-3.0.html";
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const WM_TRAY: u32 = WM_APP + 1;
 const WM_UPD_READY: u32 = WM_APP + 2;
@@ -63,7 +68,9 @@ const IDM_ABOUT: usize = 103;
 const IDM_UPDATE: usize = 104;
 const IDM_PUTTY_PATH: usize = 105;
 const IDM_STARTUP_CHECK: usize = 106;
+const IDM_PORTS: usize = 107;
 const IDM_SPEED: usize = 110;
+const IDM_THEME: usize = 120;   // 120 Auto, 121 Light, 122 Dark
 const SPEEDS: [u32; 5] = [9600, 19200, 38400, 57600, 115200];
 
 // ---------- small helpers ----------
@@ -249,6 +256,30 @@ fn startup_check_set(on: bool) {
     log_text(&format!("update check at startup {}", if on { "on" } else { "off" }));
 }
 
+/// Notification theme (HKCU\Software\kom\Theme, DWORD): 0 = Auto (default, follows the Windows app theme,
+/// HKCU\...\Themes\Personalize\AppsUseLightTheme, read again at each paint), 1 = Light, 2 = Dark.
+fn theme_get() -> u32 { reg_get_dword("Theme").filter(|v| *v <= 2).unwrap_or(0) }
+
+fn theme_set(v: u32) {
+    if let Some(k) = kom_key() {
+        unsafe { RegSetValueExW(k, w("Theme").as_ptr(), 0, REG_DWORD, &v as *const u32 as *const u8, 4); RegCloseKey(k); }
+    }
+}
+
+fn theme_light() -> bool {
+    match theme_get() {
+        1 => true,
+        2 => false,
+        _ => {
+            let (mut v, mut sz) = (0u32, 4u32);
+            let ok = unsafe { RegGetValueW(HKEY_CURRENT_USER, w("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize").as_ptr(),
+                                           w("AppsUseLightTheme").as_ptr(), RRF_RT_REG_DWORD, null_mut(),
+                                           &mut v as *mut u32 as *mut c_void, &mut sz) } == ERROR_SUCCESS;
+            ok && v != 0
+        }
+    }
+}
+
 fn speed_set(v: u32) {
     if let Some(k) = kom_key() {
         unsafe { RegSetValueExW(k, w("Speed").as_ptr(), 0, REG_DWORD, &v as *const u32 as *const u8, 4); RegCloseKey(k); }
@@ -423,30 +454,39 @@ unsafe fn toast_paint(h: HWND, t: &mut Toast) {
     let dc = BeginPaint(h, &mut ps);
     let mut rc: RECT = zeroed();
     GetClientRect(h, &mut rc);
-    let bg = CreateSolidBrush(rgb(32, 36, 40)); FillRect(dc, &rc, bg); DeleteObject(bg);
-    let edge = CreateSolidBrush(rgb(70, 76, 82)); FrameRect(dc, &rc, edge); DeleteObject(edge);
+    // palette: dark (default) or light, contrast >= 4.5:1 for every text
+    let light = theme_light();
+    let (c_bg, c_edge, c_title, c_dim, c_close) = if light {
+        (rgb(250, 250, 250), rgb(196, 200, 204), rgb(24, 26, 28), rgb(86, 92, 98), rgb(60, 64, 68))
+    } else {
+        (rgb(32, 36, 40), rgb(70, 76, 82), rgb(255, 255, 255), rgb(160, 166, 172), rgb(200, 204, 208))
+    };
+    let bg = CreateSolidBrush(c_bg); FillRect(dc, &rc, bg); DeleteObject(bg);
+    let edge = CreateSolidBrush(c_edge); FrameRect(dc, &rc, edge); DeleteObject(edge);
     SetBkMode(dc, TRANSPARENT as i32);
 
     // status dot: green = plugged in, grey = unplugged
-    let dot = CreateSolidBrush(if t.plugged { rgb(60, 200, 110) } else { rgb(150, 150, 150) });
+    let dot = CreateSolidBrush(match (t.plugged, light) {
+        (true, false) => rgb(60, 200, 110), (true, true) => rgb(22, 140, 70),
+        (false, false) => rgb(150, 150, 150), (false, true) => rgb(120, 120, 120) });
     let ob = SelectObject(dc, dot);
     let op = SelectObject(dc, GetStockObject(NULL_PEN));
     Ellipse(dc, TOAST_PAD, TOAST_PAD + 5, TOAST_PAD + 11, TOAST_PAD + 16);
     SelectObject(dc, ob); SelectObject(dc, op); DeleteObject(dot);
 
     let (x, mut y) = (TOAST_PAD + 20, TOAST_PAD);
-    SelectObject(dc, font(0)); SetTextColor(dc, rgb(255, 255, 255));
+    SelectObject(dc, font(0)); SetTextColor(dc, c_title);
     text_out(dc, x, y, &format!("{} {}", t.port, if t.plugged { "plugged in" } else { "unplugged" }));
 
-    SelectObject(dc, font(2)); SetTextColor(dc, rgb(160, 166, 172));
+    SelectObject(dc, font(2)); SetTextColor(dc, c_dim);
     text_out(dc, rc.right - TOAST_PAD - 46, y + 3, "kom");
     t.close_rc = RECT { left: rc.right - TOAST_PAD - 14, top: y, right: rc.right - TOAST_PAD + 2, bottom: y + 18 };
-    SelectObject(dc, font(1)); SetTextColor(dc, rgb(200, 204, 208));
+    SelectObject(dc, font(1)); SetTextColor(dc, c_close);
     draw_center(dc, "\u{2715}", &mut t.close_rc);
 
     if t.plugged {
         y += 30;
-        SetTextColor(dc, rgb(160, 166, 172));
+        SetTextColor(dc, c_dim);
         text_out(dc, x, y, "Copied to the clipboard");
         y += 32;
         t.btn_rc = RECT { left: x, top: y, right: rc.right - TOAST_PAD, bottom: y + 32 };
@@ -781,22 +821,89 @@ fn update_swap() -> bool {
     true
 }
 
+/// French Windows display language? (About and Network ports boxes in French, otherwise English)
+fn lang_fr() -> bool { (unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() } & 0x3ff) == 0x0c }
+
+fn about_text(fr: bool, repo: &str) -> String {
+    let src = if repo.is_empty() { String::new() } else { format!("https://github.com/{repo}") };
+    if fr {
+        format!("kom — version {VERSION}\n\n\
+                 Affiche le port COM d'un câble série / USB-série branché\n\
+                 et le copie dans le presse-papiers (PuTTY > Serial line).\n\n\
+                 Auteurs : {AUTHORS_FR}\n\
+                 Licence : {LICENSE} — {LICENSE_URL}\n\
+                 {}\n\
+                 « L'intelligence artificielle est formidable, ne lui faites pas confiance. »\n\
+                 kom a été écrit avec l'aide d'une IA : malgré tous ses talents, elle se trompe parfois,\n\
+                 exactement comme les humains. Vérifiez vos sauvegardes \u{1F60A}\n\n\
+                 Rechercher une mise à jour ?",
+                if src.is_empty() { String::new() } else { format!("Code source : {src}\n") })
+    } else {
+        format!("kom — version {VERSION}\n\n\
+                 Shows the COM port of a plugged-in serial / USB-serial cable\n\
+                 and copies it to the clipboard (PuTTY > Serial line).\n\n\
+                 Authors: {AUTHORS}\n\
+                 License: {LICENSE} — {LICENSE_URL}\n\
+                 {}\n\
+                 \u{201C}Artificial intelligence is amazing — don't trust it.\u{201D}\n\
+                 kom was written with the help of an AI: for all its talents, it sometimes gets things wrong,\n\
+                 exactly like humans do. Check your backups \u{1F60A}\n\n\
+                 Check for updates?",
+                if src.is_empty() { String::new() } else { format!("Source code: {src}\n") })
+    }
+}
+
 fn show_about() {
     std::thread::spawn(|| {
+        let fr = lang_fr();
+        let msg = about_text(fr, &update_repo());
+        let title = if fr { "À propos de kom" } else { "About kom" };
+        if msgbox(&msg, title, MB_YESNO | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES { update_check(true); }
+    });
+}
+
+/// Network ports used by kom (same table as docs/ports.md, generated from tools/docs/ports_data.py)
+fn ports_text(fr: bool, repo: &str) -> String {
+    let page = if repo.is_empty() { String::new() } else { format!("https://github.com/{repo}/blob/main/docs/{}", if fr { "ports.md" } else { "ports.en.md" }) };
+    if fr {
+        format!("Ports réseau de kom {VERSION}\n\n\
+                 Entrant : aucun. kom n'écoute sur aucun port (ni TCP ni UDP).\n\n\
+                 Sortant (vérification des mises à jour, optionnelle) :\n\
+                 \u{2022} api.github.com — 443/TCP (HTTPS) : dernière release\n\
+                 \u{2022} github.com — 443/TCP (HTTPS) : kom.exe + kom.exe.sha256\n\
+                 \u{2022} release-assets.githubusercontent.com — 443/TCP (HTTPS) : cible de la redirection\n\
+                 Au démarrage (menu « Check for updates at startup ») et à la demande ;\n\
+                 dépôt vide (KOM_UPDATE_REPO / HKCU\\Software\\kom\\UpdateRepo) = aucun appel.\n\
+                 Proxy système utilisé s'il existe (WinHTTP).\n\n\
+                 Local : PuTTY sur le port COM (liaison série, pas de réseau).\n\n{}",
+                if page.is_empty() { String::new() } else { format!("Ouvrir la page détaillée (schémas, pare-feu) ?\n{page}") })
+    } else {
+        format!("kom {VERSION} network ports\n\n\
+                 Inbound: none. kom listens on no port (neither TCP nor UDP).\n\n\
+                 Outbound (update check, optional):\n\
+                 \u{2022} api.github.com — 443/TCP (HTTPS): latest release\n\
+                 \u{2022} github.com — 443/TCP (HTTPS): kom.exe + kom.exe.sha256\n\
+                 \u{2022} release-assets.githubusercontent.com — 443/TCP (HTTPS): redirect target\n\
+                 At startup (menu \"Check for updates at startup\") and on demand;\n\
+                 empty repository (KOM_UPDATE_REPO / HKCU\\Software\\kom\\UpdateRepo) = no call.\n\
+                 System proxy used when set (WinHTTP).\n\n\
+                 Local: PuTTY on the COM port (serial link, no network).\n\n{}",
+                if page.is_empty() { String::new() } else { format!("Open the detailed page (diagrams, firewall)?\n{page}") })
+    }
+}
+
+fn show_ports() {
+    std::thread::spawn(|| {
+        let fr = lang_fr();
         let repo = update_repo();
-        let src = if repo.is_empty() { String::new() } else { format!("Source: https://github.com/{repo}\n") };
-        let msg = format!(
-            "kom — version {VERSION}\n\n\
-             Shows the COM port of a plugged-in serial / USB-serial cable\n\
-             and copies it to the clipboard (PuTTY > Serial line).\n\n\
-             Authors: {AUTHORS}\n\
-             \nArtificial intelligence is amazing: just don't trust it.\n\
-             kom was written with the help of an AI: for all its talents,\n\
-             it sometimes gets things wrong, exactly like humans do.\n\
-             Check your backups \u{1F60A}\n\n\
-             {src}\n\
-             Check for updates?");
-        if msgbox(&msg, "About kom", MB_YESNO | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES { update_check(true); }
+        let msg = ports_text(fr, &repo);
+        let title = if fr { "kom — ports réseau" } else { "kom — network ports" };
+        if repo.is_empty() {
+            msgbox(&msg, title, MB_OK | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND);
+        } else if msgbox(&msg, title, MB_YESNO | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND) == IDYES {
+            let url = format!("https://github.com/{repo}/blob/main/docs/{}", if fr { "ports.md" } else { "ports.en.md" });
+            unsafe { ShellExecuteW(null_mut(), w("open").as_ptr(), w(&url).as_ptr(), null(), null(), SW_SHOWNORMAL) };
+        }
     });
 }
 
@@ -819,7 +926,16 @@ fn show_menu(hwnd: HWND) {
         AppendMenuW(m, MF_SEPARATOR, 0, null());
         add(m, MF_STRING, IDM_UPDATE, "Check for updates");
         add(m, MF_STRING | if startup_check_get() { MF_CHECKED } else { 0 }, IDM_STARTUP_CHECK, "Check for updates at startup");
-        add(m, MF_STRING, IDM_ABOUT, "About kom");
+        let th = CreatePopupMenu();
+        let fr = lang_fr();
+        let names = if fr { ["Auto (Windows)", "Clair", "Sombre"] } else { ["Auto (Windows)", "Light", "Dark"] };
+        let cur_t = theme_get();
+        for (i, n) in names.iter().enumerate() {
+            add(th, MF_STRING | if cur_t == i as u32 { MF_CHECKED } else { 0 }, IDM_THEME + i, n);
+        }
+        add(m, MF_POPUP, th as usize, if fr { "Thème de la notification" } else { "Notification theme" });
+        add(m, MF_STRING, IDM_PORTS, if lang_fr() { "Ports réseau" } else { "Network ports" });
+        add(m, MF_STRING, IDM_ABOUT, if lang_fr() { "À propos de kom" } else { "About kom" });
         AppendMenuW(m, MF_SEPARATOR, 0, null());
         add(m, MF_STRING, IDM_QUIT, "Exit");
         let mut pt: POINT = zeroed();
@@ -854,8 +970,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 IDM_LIST => show_list(),
                 IDM_AUTO => autostart_set(!autostart_get()),
                 IDM_STARTUP_CHECK => startup_check_set(!startup_check_get()),
+                id if (IDM_THEME..IDM_THEME + 3).contains(&id) => theme_set((id - IDM_THEME) as u32),
                 IDM_UPDATE => update_check(true),
                 IDM_ABOUT => show_about(),
+                IDM_PORTS => show_ports(),
                 IDM_QUIT => { DestroyWindow(hwnd); }
                 IDM_PUTTY_PATH => { putty_choose("kom — where is putty.exe?"); }
                 id if (IDM_SPEED..IDM_SPEED + SPEEDS.len()).contains(&id) => speed_set(SPEEDS[id - IDM_SPEED]),
