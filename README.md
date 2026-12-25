@@ -26,6 +26,12 @@ Notification at the top right of the screen when a cable is plugged in / unplugg
 
 *Taken on a French Windows Server: hence "Oui / Non" buttons and the French device name.*
 
+Ports and network flows page ([docs/ports.html](docs/ports.html)), light theme in English and dark theme in French:
+
+| Ports page — English, light theme | Ports page — French, dark theme |
+|---|---|
+| ![kom ports and network flows page, English, light theme](docs/screenshots/ports-en-light.png) | ![kom ports and network flows page, French, dark theme](docs/screenshots/ports-fr-dark.png) |
+
 ## Download
 
 *[Code signing policy](CODE_SIGNING_POLICY.md)*
