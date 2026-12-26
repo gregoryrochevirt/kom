@@ -66,8 +66,8 @@ Ports and network flows page ([docs/ports.html](docs/ports.html)), light theme i
 - Log: `%LOCALAPPDATA%\kom\kom.log` (date, plugged/unplugged, port, name; update checks).
 - **About**: name and version, authors, license (AGPL-3.0-or-later, link to its text), source code address,
   slogan, and an offer to check for updates. In French when Windows is displayed in French, otherwise in English.
-- **Network ports**: the ports kom uses (none inbound, HTTPS 443/TCP outbound for updates) and a link to
-  [docs/ports.en.md](docs/ports.en.md) (diagrams, firewall rules).
+- **Network ports**: the ports kom uses (none inbound, HTTPS 443/TCP outbound for updates), as a 3-column list
+  Source → Destination | Port | Protocol, and a link to [docs/ports.en.md](docs/ports.en.md) (diagrams).
 - Command line:
   - `kom.exe --list`: prints the COM ports to standard output and exits;
   - `kom.exe --version`: prints the version;
@@ -92,18 +92,18 @@ Ports and network flows page ([docs/ports.html](docs/ports.html)), light theme i
 
 ## Network ports
 
-kom **listens on no port** (neither TCP nor UDP): no inbound firewall rule is needed. Its only network traffic is
-the optional update check, outbound HTTPS through WinHTTP (system proxy used when set):
+kom **listens on no port** (neither TCP nor UDP). Its only network traffic is the optional update check, outbound
+HTTPS through WinHTTP (system proxy used when set):
 
-| Destination | Port | Protocol | When | Required |
-|---|---|---|---|---|
-| `api.github.com` | 443 | TCP (TLS) | update check: at startup (can be turned off) and on demand | no |
-| `github.com` | 443 | TCP (TLS) | download of `kom.exe` + `kom.exe.sha256` (302 redirect) | no |
-| `release-assets.githubusercontent.com` | 443 | TCP (TLS) | redirect target of the download | no |
+| Source → Destination | Port | Protocol |
+|---|---|---|
+| kom.exe → api.github.com _(optional)_ | 443 | TCP |
+| kom.exe → github.com _(optional)_ | 443 | TCP |
+| kom.exe → release-assets.githubusercontent.com _(optional)_ | 443 | TCP |
 
 PuTTY is started locally on the COM port (serial link, no network). With an empty update repository
 (`KOM_UPDATE_REPO` / `HKCU\Software\kom\UpdateRepo`) kom makes no network call at all.
-Full page with deployment diagrams and ready-to-copy firewall rules: [docs/ports.en.md](docs/ports.en.md)
+Full page with the deployment diagrams: [docs/ports.en.md](docs/ports.en.md)
 (French: [docs/ports.md](docs/ports.md), standalone page: [docs/ports.html](docs/ports.html)).
 
 ![Windows computer with Internet access](docs/images/ports-poste-en.svg)
@@ -156,11 +156,15 @@ On Windows: `cargo build --release` (MSVC toolchain).
 
 Ports page: the flows are described once in `tools/docs/ports_data.py`; `python3 tools/docs/schema-ports.py`
 regenerates `docs/ports.md`, `docs/ports.en.md`, `docs/ports.html` and the diagrams `docs/images/ports-*.svg`;
-`python3 -m pytest tools/docs` checks them (links attached to their boxes, texts inside their boxes, fonts >= 12 px;
-the text measurement needs Playwright + Chromium, otherwise that test is skipped).
+`python3 -m pytest tools/docs` checks them (links attached to their boxes, texts inside their boxes, fonts >= 12 px,
+3-column table, no firewall commands; the text measurement needs Playwright + Chromium, otherwise that test is
+skipped). The generator, `ports-view.js` and the common test are the shared *Ports* component used by all our
+applications (same diagrams in the style of a network topology view, same table everywhere).
 
 ## History
 
+- 1.6.1 (2026-12-26): ports page redesigned (topology-style diagrams with product logos, 3-column table with
+  a *Copy* button, no firewall commands), same 3-column list in the *Network ports* box.
 - 1.6.0 (2026-12-25): tray menu *Network ports* (ports used, link to the ports page); *About* completed (authors,
   license and its link, source code address, exact slogan), shown in French when Windows is in French;
   notification in a light or dark theme: *Notification theme* menu, Auto (follows the Windows app theme, default) /

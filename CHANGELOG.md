@@ -2,6 +2,13 @@
 
 All notable changes to kom. Versions follow SemVer. Test reports: `docs/tests.md`.
 
+## 1.6.1 — 2026-12-26
+
+- ports page redesigned (shared *Ports* component of our applications): diagrams in the style of a network topology
+  view, with product logos (Simple Icons, CC0) and a `443/TCP` badge on each arrow; lighter table with 3 columns
+  Source → Destination | Port | Protocol and a *Copy* button; firewall commands removed (page, README, *Network ports*
+  box). The *Network ports* box of the tray menu shows the same 3-column list.
+
 ## 1.6.0 — 2026-12-25
 
 - tray menu *Network ports* (ports used, link to the ports page); *About* completed (authors,

@@ -2,7 +2,7 @@
 # kom — Windows COM port notification (Rust, Win32 API through windows-sys). Version = VERSION file (build.sh).
 [package]
 name = "kom"
-version = "1.6.0"
+version = "1.6.1"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 publish = false

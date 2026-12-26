@@ -1,19 +1,26 @@
-"""Page « Ports » : tableau des flux, schémas SVG de déploiement, règles de pare-feu (bibliothèque commune).
+"""Section « Ports » commune à toutes les applis (v2, 2026-12-26) : schémas façon topologie NSX + tableau 3 colonnes.
 
 Une seule source par appli : tools/docs/ports_data.py (DONNEES). Ce module en produit :
-  - docs/images/ports-<deploiement>-<lang>.svg : un schéma par façon de déployer, en français et en anglais,
-    thème clair / sombre selon le système (prefers-color-scheme) ;
-  - docs/ports.html : page autonome (aucune ressource externe), sélecteurs Auto / Clair / Sombre et FR / EN ;
-  - docs/ports.md (français) et docs/ports.en.md (anglais) : tableau, schémas, règles de pare-feu ;
-  - en option, un module pour l'interface de l'appli (ports-data.js : données + SVG « inline », couleurs prises
-    dans les variables CSS --ps-* de la page, donc dans le thème de l'appli).
+  - docs/images/ports-<deploiement>-<lang>.svg : un schéma par façon de déployer (FR et EN), thème clair / sombre
+    selon le système ;
+  - docs/ports.html : page autonome (aucune ressource externe), même rendu que dans les applis (ports-view.js) ;
+  - docs/ports.md (FR) et docs/ports.en.md (EN) : schémas + tableau 3 colonnes ;
+  - en option, le module de données de l'interface (ports-data.js ou .json) lu par ports-view.js.
 
-Schémas : les boîtes sont rangées en colonnes ; chaque lien relie deux colonnes voisines par un trait horizontal
-qui part du bord d'une boîte et arrive sur le bord de l'autre (pointe = sens d'ouverture de la connexion).
-TCP = trait plein bleu, UDP = tireté orange, autre (ICMP, Bluetooth, local) = pointillé violet. Un flux qui
-utilise TCP et UDP est dessiné en deux liens distincts. Polices >= 12 px, dessin à l'échelle 1:1.
+Forme (2026-12-26) : le schéma porte l'information. Chaque flux = une flèche étiquetée
+« 443/TCP » (la pointe = sens d'ouverture de la connexion). Nœuds sobres avec icône (logo du produit tiers quand une
+licence claire le permet, voir ports_logos.py ; nos applis par leur icône), liens fins, pastilles, fond uni.
+TCP = trait plein bleu, UDP = tireté orange, autre (série, Bluetooth, ICMP, local) = pointillé violet ; pastille en
+tirets = flux optionnel. Tableau : Source → Destination | Port | Protocole (+ badge « optionnel », note courte si
+indispensable) et bouton Copier. Pas de commandes de pare-feu, pas de colonnes Description/Chiffrement/Notes.
 
-Ce fichier est identique dans chaque dépôt (kyslog, kisk, kabel, kom, kconnect, ask) : le corriger partout.
+Champs de DONNEES lus : id, name, intro (court, facultatif), icon_app (tracé SVG 24×24 de l'icône de l'appli,
+facultatif), flows[] (id, src, dst, port, proto, required, note facultative), notes[] (courtes, facultatives),
+deployments[] (id, title, desc facultative, nodes[] (id, col, row, rows, label, sub ≤ 2 lignes, icon), links[]
+(from, to, port, proto 'tcp'|'udp'|'tcp+udp'|'autre', autre, flow)). Les autres champs (dir, service, enc,
+default, change, firewall, label des liens) sont ignorés.
+
+Ce fichier est identique dans chaque dépôt (composant Ports commun, recopié depuis sa référence, jamais modifié sur place).
 """
 from __future__ import annotations
 
@@ -21,49 +28,97 @@ import json
 from html import escape
 from pathlib import Path
 
+try:
+    from ports_logos import LOGOS, SOURCE as SOURCE_LOGOS
+except ImportError:  # pragma: no cover
+    LOGOS, SOURCE_LOGOS = {}, ''
+
+VERSION = 2
 LANGS = ('fr', 'en')
-SLOT = 46          # hauteur d'une rangée (px)
-TOP = 64           # place du titre
-MARGE_X = 24
-PAD = 14           # marge intérieure des boîtes
-ZPAD = 16          # marge intérieure des zones
-ZTITRE = 30        # bandeau titre des zones
+SLOT = 52          # hauteur d'une rangée (px)
+TOP = 20           # marge haute
+MARGE_X = 20
+PAD = 12           # marge intérieure des boîtes
+ICO = 32           # diamètre du disque d'icône
+ZPAD = 14          # marge intérieure des zones
+ZTITRE = 28        # bandeau titre des zones
 F_TITRE = 14
-F_TEXTE = 13
-F_LIEN = 12.5
-F_LEG = 13
+F_TEXTE = 12.5
+F_PILL = 12.5
 PROTOS = {'tcp': 'TCP', 'udp': 'UDP', 'autre': ''}
 
 TXT = {
     'fr': {
-        'titre': 'Ports et flux réseau', 'source': 'Source', 'dest': 'Destination', 'port': 'Port',
-        'proto': 'Protocole', 'sens': 'Sens', 'service': 'Service', 'oblig': 'Obligatoire', 'chiffre': 'Chiffré',
-        'defaut': 'Défaut', 'changer': 'Où le changer', 'entrant': 'entrant', 'sortant': 'sortant',
-        'local': 'local', 'oui': 'oui', 'non': 'non', 'option': 'optionnel', 'schemas': 'Schémas de déploiement',
-        'flux': 'Tableau des flux', 'pf': 'Règles de pare-feu (annexe)', 'leg_tcp': 'TCP', 'leg_udp': 'UDP',
-        'leg_autre': 'Autre (ICMP, Bluetooth, local)', 'leg_sens': 'la pointe indique qui ouvre la connexion',
-        'legende': 'Légende', 'theme': 'Thème', 'auto': 'Auto', 'clair': 'Clair', 'sombre': 'Sombre',
-        'genere': 'Page générée par tools/docs/schema-ports.py à partir de tools/docs/ports_data.py.',
-        'notes': 'Remarques', 'aucun': 'aucun',
+        'titre': 'Ports et flux réseau', 'flux': 'Source → Destination', 'port': 'Port', 'proto': 'Protocole',
+        'option': 'optionnel', 'schemas': 'Schémas', 'tableau': 'Flux', 'copier': 'Copier',
+        'copie': 'Copié', 'leg_tcp': 'TCP', 'leg_udp': 'UDP', 'leg_autre': 'Autre (série, Bluetooth, local…)',
+        'leg_sens': 'la flèche part de qui ouvre la connexion', 'leg_opt': 'pastille en tirets : optionnel',
+        'theme': 'Thème', 'auto': 'Auto', 'clair': 'Clair', 'sombre': 'Sombre', 'notes': 'À savoir',
+        'genere': 'Généré par tools/docs/schema-ports.py à partir de tools/docs/ports_data.py.',
+        'marques': 'Logos : Simple Icons (CC0). Les noms et logos cités sont des marques de leurs propriétaires '
+                   'respectifs, utilisés pour désigner les produits.',
     },
     'en': {
-        'titre': 'Ports and network flows', 'source': 'Source', 'dest': 'Destination', 'port': 'Port',
-        'proto': 'Protocol', 'sens': 'Direction', 'service': 'Service', 'oblig': 'Required', 'chiffre': 'Encrypted',
-        'defaut': 'Default', 'changer': 'Where to change it', 'entrant': 'inbound', 'sortant': 'outbound',
-        'local': 'local', 'oui': 'yes', 'non': 'no', 'option': 'optional', 'schemas': 'Deployment diagrams',
-        'flux': 'Flow table', 'pf': 'Firewall rules (appendix)', 'leg_tcp': 'TCP', 'leg_udp': 'UDP',
-        'leg_autre': 'Other (ICMP, Bluetooth, local)', 'leg_sens': 'the arrowhead shows who opens the connection',
-        'legende': 'Legend', 'theme': 'Theme', 'auto': 'Auto', 'clair': 'Light', 'sombre': 'Dark',
-        'genere': 'Page generated by tools/docs/schema-ports.py from tools/docs/ports_data.py.',
-        'notes': 'Notes', 'aucun': 'none',
+        'titre': 'Ports and network flows', 'flux': 'Source → Destination', 'port': 'Port', 'proto': 'Protocol',
+        'option': 'optional', 'schemas': 'Diagrams', 'tableau': 'Flows', 'copier': 'Copy',
+        'copie': 'Copied', 'leg_tcp': 'TCP', 'leg_udp': 'UDP', 'leg_autre': 'Other (serial, Bluetooth, local…)',
+        'leg_sens': 'the arrow starts from who opens the connection', 'leg_opt': 'dashed badge: optional',
+        'theme': 'Theme', 'auto': 'Auto', 'clair': 'Light', 'sombre': 'Dark', 'notes': 'Good to know',
+        'genere': 'Generated by tools/docs/schema-ports.py from tools/docs/ports_data.py.',
+        'marques': 'Logos: Simple Icons (CC0). Names and logos shown are trademarks of their respective owners, '
+                   'used to identify the products.',
     },
 }
 
-# Couleurs : clair puis sombre (contrastes >= 4,5:1 sur le fond de leur thème, aucun gris sur noir).
-CLAIR = {'bg': '#ffffff', 'fg': '#14212b', 'fg2': '#33434f', 'bx': '#f2f6f9', 'bd': '#4f6272', 'zone': '#f7f9fb',
-         'zbd': '#7a8a97', 'tcp': '#0b5fae', 'udp': '#b34f00', 'autre': '#6a3fb5', 'pill': '#ffffff'}
-SOMBRE = {'bg': '#17242b', 'fg': '#e9ecef', 'fg2': '#c1cdd4', 'bx': '#21333b', 'bd': '#8fa3b0', 'zone': '#1c2c34',
-          'zbd': '#8fa3b0', 'tcp': '#62b6dd', 'udp': '#f0a03c', 'autre': '#b9a2f5', 'pill': '#17242b'}
+# Couleurs (contraste >= 4,5:1 du texte sur son fond ; aucun gris sur noir). Sombre = toile NSX.
+CLAIR = {'bg': '#ffffff', 'fg': '#1b2a32', 'fg2': '#3f525e', 'bx': '#f5f8fa', 'bd': '#a7b7c2', 'zone': '#fafcfd',
+         'zbd': '#8c9da9', 'tcp': '#0072a3', 'udp': '#b04a00', 'autre': '#6a3fb5', 'pill': '#ffffff',
+         'i-app': '#0072a3', 'i-cli': '#6a3fb5', 'i-inf': '#3f7d12', 'i-ext': '#b04a00', 'i-sto': '#b8327f',
+         'ibg': '#e8f1f6'}
+SOMBRE = {'bg': '#1b2a32', 'fg': '#e9ecef', 'fg2': '#b8c6cf', 'bx': '#22343e', 'bd': '#4b6372', 'zone': '#1f303a',
+          'zbd': '#5f7887', 'tcp': '#49afd9', 'udp': '#f0a03c', 'autre': '#b9a2f5', 'pill': '#1b2a32',
+          'i-app': '#49afd9', 'i-cli': '#b9a2f5', 'i-inf': '#8ccf4d', 'i-ext': '#f0a03c', 'i-sto': '#f476c4',
+          'ibg': '#1b2a32'}
+
+# Pictogrammes génériques (dessin original, trait 24×24) et famille de couleur de chaque icône.
+PICTOS = {
+    'app': 'M12 2.8l8 4.6v9.2l-8 4.6-8-4.6V7.4z M4 7.4l8 4.6 8-4.6 M12 12v9.2',
+    'poste': 'M3.5 5h17v11h-17z M9 20h6 M12 16v4',
+    'navigateur': 'M3 5h18v14H3z M3 9h18 M6 7h.01 M8.5 7h.01',
+    'serveur': 'M4 4h16v6H4z M4 14h16v6H4z M7.5 7h.01 M7.5 17h.01 M11 7h6 M11 17h6',
+    'vm': 'M4 4h16v12H4z M8 8h8v4H8z M8 20h8 M12 16v4',
+    'conteneur': 'M3 8l9-4 9 4v8l-9 4-9-4z M3 8l9 4 9-4 M12 12v8 M7.5 6v8.2 M16.5 6v8.2',
+    'hyperviseur': 'M4 4h16v16H4z M4 9h16 M4 14.5h16 M8 4v16',
+    'stockage': 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3v12c0 1.7-3.6 3-8 3s-8-1.3-8-3z M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3 '
+                'M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
+    'internet': 'M12 3a9 9 0 100 18 9 9 0 000-18z M3 12h18 M12 3c2.6 2.5 3.8 5.5 3.8 9s-1.2 6.5-3.8 9 '
+                'M12 3c-2.6 2.5-3.8 5.5-3.8 9s1.2 6.5 3.8 9',
+    'annuaire': 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7z M2.5 20c.6-3.8 3.2-6 6.5-6s5.9 2.2 6.5 6 M16 4h5 M16 8h5 M17.5 12h3.5',
+    'utilisateur': 'M12 12a4 4 0 100-8 4 4 0 000 8z M4 21c.8-4.4 4-7 8-7s7.2 2.6 8 7',
+    'bmc': 'M3 6h18v12H3z M7 10h4v4H7z M14 10h4 M14 14h4 M6 21v-3 M18 21v-3',
+    'reseau': 'M3 9h18v6H3z M6.5 12h.01 M9.5 12h.01 M12.5 12h.01 M15.5 12h.01 M7 9V5 M17 9V5 M7 15v4 M17 15v4',
+    'parefeu': 'M3 5h18v14H3z M3 9.7h18 M3 14.3h18 M9 5v4.7 M15 9.7v4.6 M9 14.3V19',
+    'mail': 'M3 5h18v14H3z M3 6l9 7 9-7',
+    'dns': 'M12 3a9 9 0 100 18 9 9 0 000-18z M8 9.5v5h1.5a2.5 2.5 0 000-5z M13 14.5v-5l3 5v-5',
+    'bande': 'M3 6h18v12H3z M8.5 12a2 2 0 100-.01z M15.5 12a2 2 0 100-.01z M8.5 14h7',
+    'mobile': 'M7 2.5h10v19H7z M10.5 18.5h3',
+    'imprimante': 'M6 9V3h12v6 M4 9h16v8H4z M7 14h10v7H7z',
+    'bdd': 'M5 6c0-1.7 3.1-3 7-3s7 1.3 7 3-3.1 3-7 3-7-1.3-7-3z M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6',
+    'serie': 'M4 8h16l-2 8H6z M8 11h.01 M12 11h.01 M16 11h.01 M10 13.5h.01 M14 13.5h.01',
+    'bluetooth': 'M7 7l10 10-5 4V3l5 4L7 17',
+    'cle': 'M8 15a4 4 0 110-8 4 4 0 010 8z M12 11h9 M17 11v3 M20 11v2',
+    'horloge': 'M12 3a9 9 0 100 18 9 9 0 000-18z M12 7v5l3.5 2',
+    'journal': 'M6 3h9l4 4v14H6z M15 3v4h4 M9 11h7 M9 14.5h7 M9 18h4',
+    'sauvegarde': 'M12 3a9 9 0 100 18 9 9 0 000-18z M12 7v5h4 M3 12h2 M19 12h2',
+}
+FAMILLE = {
+    'app': 'app', 'self': 'app',
+    'poste': 'cli', 'navigateur': 'cli', 'utilisateur': 'cli', 'mobile': 'cli', 'firefox': 'cli', 'googlechrome': 'cli',
+    'filezilla': 'cli',
+    'stockage': 'sto', 'bande': 'sto', 'bdd': 'sto', 'sauvegarde': 'sto', 'synology': 'sto', 'qnap': 'sto',
+    'truenas': 'sto', 'ceph': 'sto', 'veeam': 'sto',
+    'internet': 'ext', 'github': 'ext', 'gitlab': 'ext', 'mail': 'ext', 'dns': 'ext', 'horloge': 'ext',
+}
 
 
 def T(v, lang):
@@ -75,15 +130,17 @@ def T(v, lang):
 
 def largeur(texte: str, taille: float, gras: bool = False) -> float:
     """Largeur estimée (majorée) d'un texte en sans-serif ; le test Chromium vérifie la vraie mesure."""
-    k = 0.60 if gras else 0.56
+    k = 0.64 if gras else 0.60
     w = 0.0
     for c in texte:
         if c in 'il.,:;|!\'ı':
-            w += 0.30
+            w += 0.32
         elif c in ' ()[]/-·':
-            w += 0.36
-        elif c.isupper() or c in 'mwMW@%':
-            w += 0.74
+            w += 0.40
+        elif c.isupper() or c in 'mwMW@%…':
+            w += 0.80 if gras else 0.76
+        elif c.isdigit():
+            w += 0.66
         else:
             w += k
     return w * taille
@@ -97,331 +154,402 @@ def style_svg(autonome: bool) -> str:
     v = lambda k: f'var(--ps-{k},{CLAIR[k]})'  # noqa: E731
     css = (
         f'.ps-fond{{fill:{v("bg")}}}'
-        f'.ps-t{{font-family:Inter,"Segoe UI",Roboto,"Noto Sans",system-ui,sans-serif;fill:{v("fg")}}}'
-        f'.ps-h{{font-size:{F_TITRE + 3}px;font-weight:600}}'
+        f'.ps-t{{font-family:Metropolis,Inter,"Segoe UI",Roboto,"Noto Sans",system-ui,sans-serif;fill:{v("fg")}}}'
         f'.ps-n{{font-size:{F_TITRE}px;font-weight:600}}'
         f'.ps-s{{font-size:{F_TEXTE}px;fill:{v("fg2")}}}'
-        f'.ps-z{{font-size:{F_TEXTE}px;font-weight:600;fill:{v("fg2")}}}'
-        f'.ps-p{{font-size:{F_LIEN}px;font-weight:600}}'
-        f'.ps-lg{{font-size:{F_LEG}px}}'
-        f'.bx{{fill:{v("bx")};stroke:{v("bd")};stroke-width:1.3}}'
-        f'.bx-zone{{fill:{v("zone")};stroke:{v("zbd")};stroke-width:1.2;stroke-dasharray:6 4}}'
-        f'.bx-pill{{fill:{v("pill")};stroke-width:1.2}}'
-        f'.bx-leg{{fill:{v("bg")};stroke:{v("zbd")};stroke-width:1}}'
-        '.l{fill:none;stroke-width:2}'
-        f'.l-tcp{{stroke:{v("tcp")}}}.l-udp{{stroke:{v("udp")};stroke-dasharray:9 5}}'
-        f'.l-autre{{stroke:{v("autre")};stroke-dasharray:2 4;stroke-linecap:round}}'
+        f'.ps-z{{font-size:12px;font-weight:600;letter-spacing:.06em;fill:{v("fg2")}}}'
+        f'.ps-p{{font-size:{F_PILL}px;font-weight:600}}'
+        f'.bx{{fill:{v("bx")};stroke:{v("bd")};stroke-width:1}}'
+        f'.bx-zone{{fill:{v("zone")};stroke:{v("zbd")};stroke-width:1;stroke-dasharray:5 4}}'
+        f'.bx-pill{{fill:{v("pill")};stroke-width:1.3}}.bx-pill.opt{{stroke-dasharray:4 3}}'
+        f'.ic-d{{fill:{v("ibg")};stroke-width:1.5}}'
+        '.ic-p{fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}'
+        '.l{fill:none;stroke-width:1.5}'
+        f'.l-tcp{{stroke:{v("tcp")}}}.l-udp{{stroke:{v("udp")};stroke-dasharray:7 4}}'
+        f'.l-autre{{stroke:{v("autre")};stroke-dasharray:1.5 3.5;stroke-linecap:round;stroke-width:2}}'
         f'.p-tcp{{stroke:{v("tcp")}}}.p-udp{{stroke:{v("udp")}}}.p-autre{{stroke:{v("autre")}}}'
         f'.m-tcp{{fill:{v("tcp")}}}.m-udp{{fill:{v("udp")}}}.m-autre{{fill:{v("autre")}}}'
+        + ''.join(f'.f-{f} .ic-d,.f-{f} .ic-p{{stroke:{v("i-" + f)}}}.f-{f} .ic-l{{fill:{v("i-" + f)}}}'
+                  for f in ('app', 'cli', 'inf', 'ext', 'sto'))
     )
     if autonome:
         css += '@media (prefers-color-scheme:dark){' + couleurs_css('svg', SOMBRE) + '}'
     return css
 
 
-class Schema:
-    """Mise en page d'un déploiement : colonnes de boîtes, liens entre colonnes voisines."""
+# CSS du composant (onglets, toile, légende, tableau) : source unique, injectée par ports-view.js (data.css) ou écrite
+# dans une feuille séparée (ui_css) pour les applis à CSP stricte. @C@ / @S@ = variables des palettes claire / sombre.
+CSS_VUE = (
+    '.psv{@C@;color:var(--ps-fg);font-family:Metropolis,Inter,"Segoe UI",Roboto,system-ui,sans-serif}'
+    '.psv.psv-dark{@S@}@media (prefers-color-scheme:dark){.psv.psv-auto{@S@}}.psv .psv-intro{margin:0 0 14px;font-size:14px;line-height:1.5;color:var(--ps-fg2);max-width:900px}'
+    '.psv .psv-tabs{display:flex;flex-wrap:wrap;gap:0 22px;border-bottom:1px solid var(--ps-bd);margin:0 0 12px}'
+    '.psv .psv-tab{font:inherit;font-size:14px;background:none;border:0;border-bottom:3px solid transparent;color:var(--ps-fg2);padding:6px 2px 7px;cursor:pointer;margin-bottom:-1px}'
+    '.psv .psv-tab[aria-selected="true"]{color:var(--ps-fg);border-bottom-color:var(--ps-tcp)}.psv .psv-tab:focus-visible,.psv .psv-copy:focus-visible{outline:2px solid var(--ps-tcp);outline-offset:2px}'
+    '.psv .psv-desc{margin:0 0 8px;font-size:13px;color:var(--ps-fg2)}.psv .psv-canvas{background:var(--ps-bg);border:1px solid var(--ps-bd);border-radius:4px;overflow-x:auto;padding:4px}'
+    '.psv .psv-canvas svg{display:block;max-width:none;height:auto}.psv .psv-leg{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;margin:8px 0 22px;font-size:12px;color:var(--ps-fg2)}'
+    '.psv .psv-leg span{display:inline-flex;align-items:center;gap:6px}.psv .psv-leg i{display:inline-block;width:26px;height:0;border-top:2px solid var(--ps-tcp)}'
+    '.psv .psv-leg i.u{border-top:2px dashed var(--ps-udp)}.psv .psv-leg i.a{border-top:2px dotted var(--ps-autre)}'
+    '.psv .psv-leg b{display:inline-block;font-weight:600;font-size:11.5px;padding:0 7px;border-radius:9px;border:1.3px dashed var(--ps-tcp);color:var(--ps-fg);line-height:16px}'
+    '.psv .psv-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 6px}'
+    '.psv .psv-head h3{margin:0;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ps-fg2)}'
+    '.psv .psv-copy{font:inherit;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ps-tcp);background:none;border:1px solid var(--ps-tcp);border-radius:3px;padding:4px 12px;cursor:pointer}'
+    '.psv .psv-copy:hover{background:var(--ps-tcp);color:var(--ps-bg)}.psv .psv-tw{overflow-x:auto}'
+    '.psv table{border-collapse:collapse;width:100%;font-size:13.5px}.psv th{text-align:left;font-weight:600;font-size:12px;color:var(--ps-fg2);padding:6px 10px;border-bottom:1px solid var(--ps-bd)}'
+    '.psv td{padding:6px 10px;border-bottom:1px solid var(--ps-bd);vertical-align:top;color:var(--ps-fg)}'
+    '.psv th.psv-c{width:96px}.psv td.psv-n{font-family:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace;font-size:13px;white-space:nowrap}'
+    '.psv .psv-ar{color:var(--ps-tcp);padding:0 4px}.psv .psv-opt{display:inline-block;margin-left:8px;font-size:11.5px;padding:0 7px;border-radius:9px;border:1px solid var(--ps-bd);color:var(--ps-fg2);line-height:17px;white-space:nowrap}'
+    '.psv .psv-note{display:block;font-size:12px;color:var(--ps-fg2);margin-top:2px}.psv .psv-notes{margin:12px 0 0;padding-left:18px;font-size:13px;color:var(--ps-fg2)}'
+    '.psv .psv-marques{margin:14px 0 0;font-size:12px;color:var(--ps-fg2)}@media (max-width:640px){.psv table{font-size:13px}'
+    '.psv td,.psv th{padding:6px}}'
+)
 
-    def __init__(self, dep: dict, lang: str):
-        self.dep, self.lang = dep, lang
-        # identifiant propre à chaque dessin : plusieurs SVG dans une même page (FR + EN, plusieurs déploiements)
-        # ne doivent pas partager les id des pointes (sinon une pointe d'un bloc masqué n'est pas dessinée)
+
+def css_vue() -> str:
+    return CSS_VUE.replace('@C@', ';'.join(f'--ps-{k}:{v}' for k, v in CLAIR.items())) \
+                  .replace('@S@', ';'.join(f'--ps-{k}:{v}' for k, v in SOMBRE.items()))
+
+
+def portee(css: str, pre: str) -> str:
+    """Préfixe chaque sélecteur des règles simples (pas de @media) par « pre »."""
+    out = []
+    for regle in css.split('}'):
+        if not regle:
+            continue
+        sel, _, corps = regle.partition('{')
+        out.append(','.join(pre + s.strip() for s in sel.split(',')) + '{' + corps + '}')
+    return ''.join(out)
+
+
+def css_ui(d: dict | None = None) -> str:
+    """Feuille complète pour une CSP style-src 'self' : composant + styles des schémas (sans <style> dans les SVG)."""
+    return css_vue() + portee(style_svg(False), '.psv .ps-svg ')
+
+
+LARGE = 2.2   # rapport largeur/hauteur au-delà duquel un logo est un bandeau (VMware, Veeam, QNAP…)
+
+
+def larg_icone(nom: str | None) -> float:
+    """Largeur réservée à l'icône d'un nœud : disque de 32 px, ou cartouche de 66 px pour un logo en bandeau."""
+    lg = LOGOS.get(nom or '')
+    return 66.0 if lg and lg['bb'][2] / lg['bb'][3] > LARGE else float(ICO)
+
+
+def icone(nom: str | None, d: dict, x0: float, cy: float) -> str:
+    """Icône d'un nœud, bord gauche x0, centrée verticalement sur cy : logo Simple Icons (rempli, ajusté à sa boîte
+    englobante réelle) ou pictogramme générique (trait). Couleur = famille (appli, client, infra, externe, stockage)."""
+    nom = nom or 'serveur'
+    fam = FAMILLE.get(nom, 'inf')
+    r = ICO / 2
+    lg = LOGOS.get(nom)
+    w = larg_icone(nom)
+    if w > ICO:   # cartouche arrondi + logo en bandeau
+        o = [f'<g class="f-{fam}"><rect class="ic-d" x="{x0 + .75:.1f}" y="{cy - r + .75:.1f}" width="{w - 1.5:.1f}" '
+             f'height="{ICO - 1.5}" rx="{r - .75}"/>']
+        bx, by, bw, bh = lg['bb']
+        k = min((w - 18) / bw, 14 / bh)
+    else:
+        o = [f'<g class="f-{fam}"><circle class="ic-d" cx="{x0 + r:.1f}" cy="{cy:.1f}" r="{r - .75}"/>']
+        if lg:
+            bx, by, bw, bh = lg['bb']
+            k = 17 / max(bw, bh)
+    cx = x0 + w / 2
+    if lg:
+        o.append(f'<path class="ic-l" transform="translate({cx - (bx + bw / 2) * k:.2f} {cy - (by + bh / 2) * k:.2f}) '
+                 f'scale({k:.4f})" d="{lg["d"]}"/>')
+    else:
+        s = 18 / 24            # glyphe de 18 px dans un disque de 32 px
+        tr = f'translate({cx - 9:.1f} {cy - 9:.1f}) scale({s})'
+        p = d.get('icon_app') if nom == 'self' and d.get('icon_app') else PICTOS.get('app' if nom == 'self' else nom,
+                                                                                      PICTOS['serveur'])
+        o.append(f'<path class="ic-p" transform="{tr}" d="{p}"/>')
+    o.append('</g>')
+    return ''.join(o)
+
+
+def texte_pill(li: dict, lang: str) -> str:
+    port, p = str(li.get('port', '') or ''), li['proto']
+    nom = PROTOS[p] if p != 'autre' else T(li.get('autre', ''), lang)
+    return f'{port}/{nom}' if port and nom else (port or nom)
+
+
+class Schema:
+    """Mise en page d'un déploiement : colonnes de nœuds, liens horizontaux entre colonnes."""
+
+    def __init__(self, dep: dict, lang: str, d: dict | None = None, flows: dict | None = None):
+        self.dep, self.lang, self.d = dep, lang, d or {}
+        flows = flows or {f['id']: f for f in self.d.get('flows', [])}
         self.uid = f"{dep['id']}-{lang}"
         self.nodes = {n['id']: dict(n) for n in dep['nodes']}
         for n in self.nodes.values():
             n.setdefault('rows', 1)
             n['_titre'] = T(n['label'], lang)
             n['_lignes'] = [T(s, lang) for s in n.get('sub', [])]
-        self.liens = []
+        # un lien par (paire, sens, texte de pastille) : deux flux 443/TCP entre les mêmes nœuds = une seule flèche
+        self.liens, vus = [], set()
         for li in dep['links']:
             for p in (('tcp', 'udp') if li['proto'] == 'tcp+udp' else (li['proto'],)):
-                self.liens.append(dict(li, proto=p, _texte=self.texte_lien(li, p)))
+                l2 = dict(li, proto=p)
+                l2['_texte'] = texte_pill(l2, lang)
+                f = flows.get(li.get('flow'))
+                l2['_opt'] = bool(f is not None and f.get('required') is False)
+                cle = (li['from'], li['to'], p, l2['_texte'])
+                if cle in vus:
+                    continue
+                vus.add(cle)
+                self.liens.append(l2)
         self.calculer()
-
-    def texte_lien(self, li, proto):
-        port = str(li.get('port', ''))
-        nom = PROTOS[proto] if proto != 'autre' else T(li.get('autre', ''), self.lang)
-        base = f'{port}/{nom}' if port and nom else (port or nom)
-        svc = T(li.get('label', ''), self.lang)
-        return f'{base} · {svc}' if svc else base
 
     def calculer(self):
         ncol = max(n['col'] for n in self.nodes.values()) + 1
-        # largeur des colonnes
-        lc = [160.0] * ncol
+        lc = [150.0] * ncol
         for n in self.nodes.values():
-            w = max([largeur(n['_titre'], F_TITRE, True)] + [largeur(s, F_TEXTE) for s in n['_lignes']]) + 2 * PAD
-            lc[n['col']] = max(lc[n['col']], w)
-        # écart entre colonnes : place de l'étiquette la plus longue
-        gap = [150.0] * max(ncol - 1, 0)
+            w = max([largeur(n['_titre'], F_TITRE, True)] + [largeur(s, F_TEXTE) for s in n['_lignes']])
+            lc[n['col']] = max(lc[n['col']], w + 2 * PAD + larg_icone(n.get('icon')) + 10)
+        gap = [110.0] * max(ncol - 1, 0)
         for li in self.liens:
             a, b = self.nodes[li['from']]['col'], self.nodes[li['to']]['col']
             if a == b:
                 raise ValueError(f"{self.dep['id']} : lien {li['from']}→{li['to']} dans une même colonne")
-            g = min(a, b)          # étiquette dans le premier écart en partant de la gauche
+            g = min(a, b)
             li['_gap'] = g
-            gap[g] = max(gap[g], largeur(li['_texte'], F_LIEN, True) + 2 * 10 + 2 * 26)
-        # marge des zones : chaque colonne dans une zone gagne ZPAD de chaque côté
+            gap[g] = max(gap[g], largeur(li['_texte'], F_PILL, True) + 20 + 2 * 30)
         self.zones = [dict(z) for z in self.dep.get('zones', [])]
-        x = MARGE_X + ZPAD
+        x = MARGE_X + (ZPAD if self.zones else 0)
         self.xcol = []
         for c in range(ncol):
             self.xcol.append(x)
             x += lc[c] + (gap[c] if c < ncol - 1 else 0)
         self.lc = lc
-        self.W = int(x + ZPAD + MARGE_X)
-        # boîtes
+        self.W = int(x + (ZPAD if self.zones else 0) + MARGE_X)
         for n in self.nodes.values():
-            besoin = 2 * PAD - 4 + F_TITRE + 6 + len(n['_lignes']) * (F_TEXTE + 5)
-            y = TOP + ZTITRE + n['row'] * SLOT
-            h = max(n['rows'] * SLOT - 14, besoin)
+            besoin = 2 * PAD + F_TITRE + len(n['_lignes']) * (F_TEXTE + 5) + 2
+            besoin = max(besoin, ICO + 2 * PAD - 6)
+            y = TOP + (ZTITRE if self.zones else 0) + n['row'] * SLOT
+            h = max(n['rows'] * SLOT - 12, besoin)
             n['_r'] = (self.xcol[n['col']], y, self.xcol[n['col']] + lc[n['col']], y + h)
         for c in range(ncol):
             col = sorted((n for n in self.nodes.values() if n['col'] == c), key=lambda n: n['_r'][1])
             for a, b in zip(col, col[1:]):
                 if a['_r'][3] + 8 > b['_r'][1]:
                     raise ValueError(f"{self.dep['id']} : boîtes {a['id']} et {b['id']} se chevauchent (rows)")
-        # zones
         for z in self.zones:
             rs = [self.nodes[i]['_r'] for i in z['nodes']]
             z['_r'] = (min(r[0] for r in rs) - ZPAD, min(r[1] for r in rs) - ZTITRE, max(r[2] for r in rs) + ZPAD,
-                       max(r[3] for r in rs) + ZPAD - 4)
-            z['_titre'] = T(z['label'], self.lang)
-        # liens : groupés par paire, répartis dans le recouvrement vertical des deux boîtes
+                       max(r[3] for r in rs) + ZPAD - 2)
+            z['_titre'] = T(z['label'], self.lang).upper()
         paires = {}
         for li in self.liens:
             paires.setdefault(tuple(sorted((li['from'], li['to']))), []).append(li)
         for (p, q), groupe in paires.items():
             ra, rb = self.nodes[p]['_r'], self.nodes[q]['_r']
-            y0, y1 = max(ra[1], rb[1]) + 18, min(ra[3], rb[3]) - 18
-            if y1 - y0 < 34 * (len(groupe) - 1) or y1 < y0:
+            y0, y1 = max(ra[1], rb[1]) + 14, min(ra[3], rb[3]) - 14
+            if y1 - y0 < 28 * (len(groupe) - 1) or y1 < y0:
                 raise ValueError(f"{self.dep['id']} : {p}/{q} ne se recouvrent pas assez pour {len(groupe)} lien(s)")
             pas = (y1 - y0) / len(groupe)
             for i, li in enumerate(groupe):
                 li['_y'] = round(y0 + pas * (i + .5), 1)
                 ca, cb = sorted((self.nodes[p]['col'], self.nodes[q]['col']))
-                for n in self.nodes.values():   # un lien qui saute une colonne ne doit traverser aucune boîte
+                for n in self.nodes.values():
                     if ca < n['col'] < cb and n['_r'][1] - 6 <= li['_y'] <= n['_r'][3] + 6:
                         raise ValueError(f"{self.dep['id']} : lien {p}/{q} traverse la boîte {n['id']}")
-        self.H = int(max([n['_r'][3] for n in self.nodes.values()] + [z['_r'][3] for z in self.zones]) + 24)
-        self.H_leg = self.H
-        self.H += 64
+        self.H = int(max([n['_r'][3] for n in self.nodes.values()] + [z['_r'][3] for z in self.zones]) + 20)
 
-    def svg(self, autonome=True) -> str:
+    def svg(self, autonome=True, style=True) -> str:
         L = self.lang
-        o = []
-        o.append(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.W} {self.H}" width="{self.W}" '
-                 f'height="{self.H}" role="img" aria-label="{escape(T(self.dep["title"], L))}" class="ps-svg">')
-        o.append(f'<style>{style_svg(autonome)}</style>')
-        o.append('<defs>' + ''.join(
-            f'<marker id="ps-{p}-{self.uid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" '
-            f'orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="m-{p}"/></marker>' for p in PROTOS) + '</defs>')
-        o.append(f'<rect class="ps-fond" x="0" y="0" width="{self.W}" height="{self.H}"/>')
-        o.append(f'<text class="ps-t ps-h" x="{MARGE_X}" y="32">{escape(T(self.dep["title"], L))}</text>')
-        if self.dep.get('desc'):
-            o.append(f'<text class="ps-t ps-s" x="{MARGE_X}" y="52">{escape(T(self.dep["desc"], L))}</text>')
+        o = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.W} {self.H}" width="{self.W}" '
+             f'height="{self.H}" role="img" aria-label="{escape(T(self.dep["title"], L))}" class="ps-svg">',
+             f'<style>{style_svg(autonome)}</style>' if style else '',
+             '<defs>' + ''.join(
+                 f'<marker id="ps-{p}-{self.uid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" '
+                 f'markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="m-{p}"/></marker>'
+                 for p in PROTOS) + '</defs>',
+             f'<rect class="ps-fond" x="0" y="0" width="{self.W}" height="{self.H}"/>']
         for z in self.zones:
             x0, y0, x1, y1 = z['_r']
             o.append(f'<rect class="bx-zone" x="{x0}" y="{y0}" width="{x1 - x0:.1f}" height="{y1 - y0:.1f}" rx="6"/>')
-            o.append(f'<text class="ps-t ps-z" x="{x0 + 12}" y="{y0 + 20}">{escape(z["_titre"])}</text>')
-        for n in self.nodes.values():
-            x0, y0, x1, y1 = n['_r']
-            o.append(f'<rect class="bx" data-boite="{n["id"]}" x="{x0:.1f}" y="{y0}" width="{x1 - x0:.1f}" '
-                     f'height="{y1 - y0:.1f}" rx="4"/>')
-            ty = y0 + PAD + F_TITRE - 2
-            o.append(f'<text class="ps-t ps-n" x="{x0 + PAD:.1f}" y="{ty}">{escape(n["_titre"])}</text>')
-            for i, s in enumerate(n['_lignes']):
-                o.append(f'<text class="ps-t ps-s" x="{x0 + PAD:.1f}" y="{ty + 6 + (i + 1) * (F_TEXTE + 5)}">'
-                         f'{escape(s)}</text>')
+            o.append(f'<text class="ps-t ps-z" x="{x0 + 12}" y="{y0 + 18}">{escape(z["_titre"])}</text>')
         for li in self.liens:
             ra, rb = self.nodes[li['from']]['_r'], self.nodes[li['to']]['_r']
             xa, xb = (ra[2], rb[0]) if ra[0] < rb[0] else (ra[0], rb[2])
             y, p = li['_y'], li['proto']
             o.append(f'<path class="l l-{p}" data-de="{li["from"]}" data-vers="{li["to"]}" d="M{xa:.1f} {y}H{xb:.1f}" '
                      f'marker-end="url(#ps-{p}-{self.uid})"/>')
-            w = largeur(li['_texte'], F_LIEN, True) + 20
-            g = li['_gap']
+        for n in self.nodes.values():
+            x0, y0, x1, y1 = n['_r']
+            o.append(f'<rect class="bx" data-boite="{n["id"]}" x="{x0:.1f}" y="{y0}" width="{x1 - x0:.1f}" '
+                     f'height="{y1 - y0:.1f}" rx="6"/>')
+            haut = F_TITRE + len(n['_lignes']) * (F_TEXTE + 5)
+            cy = y0 + (y1 - y0) / 2
+            o.append(icone(n.get('icon'), self.d, x0 + PAD, cy))
+            tx = x0 + PAD + larg_icone(n.get('icon')) + 10
+            ty = cy - haut / 2 + F_TITRE - 2
+            o.append(f'<text class="ps-t ps-n" x="{tx:.1f}" y="{ty:.1f}">{escape(n["_titre"])}</text>')
+            for i, s in enumerate(n['_lignes']):
+                o.append(f'<text class="ps-t ps-s" x="{tx:.1f}" y="{ty + (i + 1) * (F_TEXTE + 5):.1f}">{escape(s)}</text>')
+        for li in self.liens:
+            g, y, p = li['_gap'], li['_y'], li['proto']
+            w = largeur(li['_texte'], F_PILL, True) + 18
             cx = (self.xcol[g] + self.lc[g] + self.xcol[g + 1]) / 2
-            o.append(f'<rect class="bx-pill p-{p}" x="{cx - w / 2:.1f}" y="{y - 11}" width="{w:.1f}" height="22" rx="11"/>')
-            o.append(f'<text class="ps-t ps-p" x="{cx:.1f}" y="{y + 4.5}" text-anchor="middle">{escape(li["_texte"])}</text>')
-        # légende
-        t = TXT[L]
-        y = self.H_leg + 8
-        items = [('tcp', t['leg_tcp']), ('udp', t['leg_udp']), ('autre', t['leg_autre'])]
-        wl = sum(50 + largeur(s, F_LEG) + 24 for _, s in items) + largeur(t['leg_sens'], F_LEG) + 30
-        o.append(f'<rect class="bx-leg" x="{MARGE_X}" y="{y}" width="{wl:.1f}" height="36" rx="4"/>')
-        x = MARGE_X + 14
-        for p, s in items:
-            o.append(f'<path class="l l-{p} legende" d="M{x} {y + 18}H{x + 38}" marker-end="url(#ps-{p}-{self.uid})"/>')
-            o.append(f'<text class="ps-t ps-lg" x="{x + 46}" y="{y + 22.5}">{escape(s)}</text>')
-            x += 50 + largeur(s, F_LEG) + 24
-        o.append(f'<text class="ps-t ps-lg" x="{x}" y="{y + 22.5}">{escape(t["leg_sens"])}</text>')
-        self.W_leg = MARGE_X + wl + MARGE_X
+            opt = ' opt' if li['_opt'] else ''
+            o.append(f'<rect class="bx-pill p-{p}{opt}" x="{cx - w / 2:.1f}" y="{y - 10}" width="{w:.1f}" height="20" rx="10"/>')
+            o.append(f'<text class="ps-t ps-p" x="{cx:.1f}" y="{y + 4.3}" text-anchor="middle">{escape(li["_texte"])}</text>')
         o.append('</svg>')
-        s = ''.join(o)
-        if self.W_leg > self.W:   # légende plus large que le schéma : élargir le cadre
-            W = int(self.W_leg) + 1
-            s = s.replace(f'viewBox="0 0 {self.W} {self.H}" width="{self.W}"', f'viewBox="0 0 {W} {self.H}" width="{W}"', 1)
-            s = s.replace(f'<rect class="ps-fond" x="0" y="0" width="{self.W}"', f'<rect class="ps-fond" x="0" y="0" width="{W}"', 1)
-        return s
+        return ''.join(o)
 
 
 # ------------------------------------------------------------------------------------------------ tableau
-def oui_non(v, lang):
-    t = TXT[lang]
-    if v is True:
-        return t['oui']
-    if v is False:
-        return t['non']
-    return T(v, lang)
-
-
-def lignes_tableau(d: dict, lang: str) -> list[list[str]]:
-    t = TXT[lang]
-    out = []
+def lignes(d: dict, lang: str) -> list[dict]:
+    """Lignes du tableau (doublons src/dst/port/proto fusionnés ; optionnel seulement si tous le sont)."""
+    out, idx = [], {}
     for f in d['flows']:
-        sens = {'in': t['entrant'], 'out': t['sortant'], 'local': t['local']}[f['dir']]
-        out.append([T(f['src'], lang), T(f['dst'], lang), str(f['port']), f['proto'], sens, T(f['service'], lang),
-                    t['oui'] if f['required'] is True else (t['option'] if f['required'] is False else T(f['required'], lang)),
-                    oui_non(f['enc'], lang), T(f.get('default', ''), lang), T(f.get('change', ''), lang)])
+        r = {'de': T(f['src'], lang), 'vers': T(f['dst'], lang), 'port': str(f['port']), 'proto': f['proto'],
+             'opt': f.get('required') is False, 'note': T(f.get('note', ''), lang)}
+        cle = (r['de'], r['vers'], r['port'], r['proto'])
+        if cle in idx:
+            a = idx[cle]
+            a['opt'] = a['opt'] and r['opt']
+            if r['note'] and r['note'] not in a['note']:
+                a['note'] = (a['note'] + ' ; ' + r['note']).strip(' ;')
+            continue
+        idx[cle] = r
+        out.append(r)
     return out
 
 
-ENTETES = ('source', 'dest', 'port', 'proto', 'sens', 'service', 'oblig', 'chiffre', 'defaut', 'changer')
+def texte_copie(d: dict, lang: str) -> str:
+    t = TXT[lang]
+    o = [f"{d['name']} — {t['titre']}", f"{t['flux']} | {t['port']} | {t['proto']}"]
+    for r in lignes(d, lang):
+        o.append(f"{r['de']} -> {r['vers']} | {r['port']} | {r['proto']}" + (f" | {t['option']}" if r['opt'] else ''))
+    return '\n'.join(o) + '\n'
 
 
 def md(d: dict, lang: str, img_prefix='images/') -> str:
     t = TXT[lang]
-    o = [f"# {d['name']} — {t['titre']}", '', T(d['intro'], lang), '']
-    o += [f"## {t['flux']}", '']
-    o.append('| ' + ' | '.join(t[k] for k in ENTETES) + ' |')
-    o.append('|' + '---|' * len(ENTETES))
-    for r in lignes_tableau(d, lang):
-        o.append('| ' + ' | '.join(c.replace('|', '\\|') for c in r) + ' |')
+    o = [f"# {d['name']} — {t['titre']}", '']
+    if d.get('intro'):
+        o += [T(d['intro'], lang), '']
+    for dep in d['deployments']:
+        o += [f"### {T(dep['title'], lang)}", '']
+        if dep.get('desc'):
+            o += [T(dep['desc'], lang), '']
+        o += [f"![{T(dep['title'], lang)}]({img_prefix}ports-{dep['id']}-{lang}.svg)", '']
+    o += [f"_{t['leg_tcp']} ━━ · {t['leg_udp']} ╍╍ · {t['leg_autre']} ┈┈ — {t['leg_sens']} ; {t['leg_opt']}._", '']
+    o += [f"## {t['tableau']}", '', f"| {t['flux']} | {t['port']} | {t['proto']} |", '|---|---|---|']
+    for r in lignes(d, lang):
+        extra = (f" _({t['option']})_" if r['opt'] else '') + (f" — {r['note']}" if r['note'] else '')
+        cel = [f"{r['de']} → {r['vers']}{extra}", r['port'], r['proto']]
+        o.append('| ' + ' | '.join(c.replace('|', '\\|') for c in cel) + ' |')
     o.append('')
     if d.get('notes'):
-        o += [f"### {t['notes']}", ''] + [f'- {T(n, lang)}' for n in d['notes']] + ['']
-    o += [f"## {t['schemas']}", '']
-    for dep in d['deployments']:
-        o += [f"### {T(dep['title'], lang)}", '', T(dep['desc'], lang), '',
-              f"![{T(dep['title'], lang)}]({img_prefix}ports-{dep['id']}-{lang}.svg)", '']
-    if d.get('firewall'):
-        o += [f"## {t['pf']}", '']
-        for fw in d['firewall']:
-            o += [f"### {T(fw['title'], lang)}", '', f"```{fw.get('lang', 'sh')}", T(fw['code'], lang).rstrip(), '```', '']
-    o.append(f"_{t['genere']}_")
+        o += [f"**{t['notes']}**", ''] + [f'- {T(n, lang)}' for n in d['notes']] + ['']
+    o += [f"_{t['marques']}_", '', f"_{t['genere']}_"]
     return '\n'.join(o) + '\n'
 
 
-def html_bloc(d: dict, lang: str, autonome: bool) -> str:
-    """Contenu (tableau, schémas, pare-feu) d'une langue, en HTML."""
-    t = TXT[lang]
-    o = [f'<p>{escape(T(d["intro"], lang))}</p>', f'<h2>{t["flux"]}</h2>', '<div class="ps-tab"><table><thead><tr>']
-    o += [f'<th>{t[k]}</th>' for k in ENTETES]
-    o.append('</tr></thead><tbody>')
-    for r in lignes_tableau(d, lang):
-        o.append('<tr>' + ''.join(f'<td>{escape(c)}</td>' for c in r) + '</tr>')
-    o.append('</tbody></table></div>')
-    if d.get('notes'):
-        o.append(f'<h3>{t["notes"]}</h3><ul>' + ''.join(f'<li>{escape(T(n, lang))}</li>' for n in d['notes']) + '</ul>')
-    o.append(f'<h2>{t["schemas"]}</h2>')
-    for dep in d['deployments']:
-        o.append(f'<h3>{escape(T(dep["title"], lang))}</h3><p>{escape(T(dep["desc"], lang))}</p>'
-                 f'<div class="ps-schema">{Schema(dep, lang).svg(autonome=autonome)}</div>')
-    if d.get('firewall'):
-        o.append(f'<h2>{t["pf"]}</h2>')
-        for fw in d['firewall']:
-            o.append(f'<h3>{escape(T(fw["title"], lang))}</h3><pre><code>{escape(T(fw["code"], lang).rstrip())}</code></pre>')
-    return ''.join(o)
-
-
-PAGE_CSS = (
-    couleurs_css(':root', CLAIR) + couleurs_css(':root[data-theme="sombre"]', SOMBRE)
-    + '@media (prefers-color-scheme:dark){' + couleurs_css(':root:not([data-theme="clair"])', SOMBRE) + '}'
-    + 'body{margin:0;background:var(--ps-bg);color:var(--ps-fg);font:15px/1.55 Inter,"Segoe UI",Roboto,system-ui,sans-serif}'
-    + 'main{max-width:1280px;margin:0 auto;padding:24px}h1{font-weight:500;margin:0 0 8px}h2{margin-top:32px;font-weight:500}'
-    + 'header{display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:space-between}'
-    + '.ps-sel{display:flex;gap:6px;align-items:center;font-size:14px}.ps-sel button{font:inherit;font-size:13px;'
-    + 'padding:4px 10px;border:1px solid var(--ps-bd);background:var(--ps-bx);color:var(--ps-fg);border-radius:3px;cursor:pointer}'
-    + '.ps-sel button[aria-pressed="true"]{background:var(--ps-tcp);color:var(--ps-bg);border-color:var(--ps-tcp)}'
-    + '.ps-tab{overflow-x:auto}table{border-collapse:collapse;font-size:13.5px;width:100%}'
-    + 'th,td{border:1px solid var(--ps-bd);padding:6px 8px;text-align:left;vertical-align:top}'
-    + 'th{background:var(--ps-bx)}.ps-schema{overflow-x:auto;margin:8px 0 20px}.ps-schema svg{max-width:none}'
-    + 'pre{background:var(--ps-bx);border:1px solid var(--ps-bd);padding:12px;overflow-x:auto;font-size:13px}'
-    + 'code{font-family:"JetBrains Mono","DejaVu Sans Mono",Consolas,monospace}'
-    + '[lang-bloc]{display:none}html[lang="fr"] [lang-bloc="fr"],html[lang="en"] [lang-bloc="en"]{display:block}'
-    + '.ps-pied{margin-top:32px;font-size:13px;color:var(--ps-fg2)}'
-)
-
-PAGE_JS = """(function(){var C='%(cle)s',h=document.documentElement;
-function th(v){if(v==='auto')h.removeAttribute('data-theme');else h.setAttribute('data-theme',v);
-document.querySelectorAll('[data-th]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.th===v)});}
-function lg(v){h.lang=v;document.querySelectorAll('[data-lg]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.lg===v)});
-document.title=document.querySelector('[lang-bloc="'+v+'"] h1').textContent;}
-var t=localStorage.getItem(C+'.theme')||'auto',l=localStorage.getItem(C+'.lang')||((navigator.language||'en').slice(0,2)==='fr'?'fr':'en');
-th(t);lg(l);document.querySelectorAll('[data-th]').forEach(function(b){b.onclick=function(){localStorage.setItem(C+'.theme',b.dataset.th);th(b.dataset.th)}});
-document.querySelectorAll('[data-lg]').forEach(function(b){b.onclick=function(){localStorage.setItem(C+'.lang',b.dataset.lg);lg(b.dataset.lg)}});})();"""
-
-
-def page_html(d: dict) -> str:
-    blocs = []
-    for lang in LANGS:
-        t = TXT[lang]
-        sel = (f'<div class="ps-sel"><span>{t["theme"]}</span>'
-               + ''.join(f'<button type="button" data-th="{k}">{t[k]}</button>' for k in ('auto', 'clair', 'sombre'))
-               + '<span style="margin-left:12px"></span>'
-               + ''.join(f'<button type="button" data-lg="{k}">{k.upper()}</button>' for k in LANGS) + '</div>')
-        blocs.append(f'<div lang-bloc="{lang}"><header><h1>{escape(d["name"])} — {t["titre"]}</h1>{sel}</header>'
-                     f'{html_bloc(d, lang, autonome=False)}<p class="ps-pied">{t["genere"]}</p></div>')
-    return ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,'
-            f'initial-scale=1"><title>{escape(d["name"])} — Ports</title><style>{PAGE_CSS}</style></head><body><main>'
-            + ''.join(blocs) + f'</main><script>{PAGE_JS % {"cle": d["id"] + "-ports"}}</script></body></html>\n')
-
-
-def module_ui(d: dict) -> dict:
-    """Données pour la page Ports de l'interface : tableau et SVG « inline » (couleurs = variables --ps-*)."""
-    out = {}
+def module_ui(d: dict, css_externe: bool = False) -> dict:
+    """Données lues par ports-view.js (interface des applis et docs/ports.html).
+    css_externe : ni CSS dans les données ni <style> dans les SVG (l'appli charge la feuille css_ui())."""
+    flows = {f['id']: f for f in d['flows']}
+    out = {'v': VERSION, 'id': d['id'], 'name': d['name'], 'pal': {'clair': CLAIR, 'sombre': SOMBRE}}
+    if not css_externe:
+        out['css'] = css_vue()
     for lang in LANGS:
         t = TXT[lang]
         out[lang] = {
-            'titre': t['titre'], 'intro': T(d['intro'], lang), 'entetes': [t[k] for k in ENTETES],
-            'lignes': lignes_tableau(d, lang), 'notes': [T(n, lang) for n in d.get('notes', [])],
-            'schemas_titre': t['schemas'], 'flux_titre': t['flux'], 'pf_titre': t['pf'], 'notes_titre': t['notes'],
-            'schemas': [{'id': dep['id'], 'titre': T(dep['title'], lang), 'desc': T(dep['desc'], lang),
-                         'svg': Schema(dep, lang).svg(autonome=False)} for dep in d['deployments']],
-            'parefeu': [{'titre': T(fw['title'], lang), 'code': T(fw['code'], lang).rstrip()} for fw in d.get('firewall', [])],
+            'txt': {k: t[k] for k in ('titre', 'flux', 'port', 'proto', 'option', 'schemas', 'tableau', 'copier',
+                                      'copie', 'leg_tcp', 'leg_udp', 'leg_autre', 'leg_sens', 'leg_opt', 'notes',
+                                      'marques')},
+            'intro': T(d.get('intro', ''), lang),
+            'schemas': [{'id': dep['id'], 'titre': T(dep['title'], lang), 'desc': T(dep.get('desc', ''), lang),
+                         'svg': Schema(dep, lang, d, flows).svg(autonome=False, style=not css_externe)} for dep in d['deployments']],
+            'lignes': lignes(d, lang), 'copie': texte_copie(d, lang),
+            'notes': [T(n, lang) for n in d.get('notes', [])],
         }
     return out
+
+
+VUE = Path(__file__).with_name('ports-view.js')   # copie posée à côté par sync.sh
+
+
+def page_html(d: dict) -> str:
+    """Page autonome : mêmes données et même composant (ports-view.js) que dans les applis."""
+    data = json.dumps(module_ui(d), ensure_ascii=False).replace('</', '<\\/')
+    vue = VUE.read_text(encoding='utf-8')
+    sel = ('<div class="pp-sel"><span data-t="theme"></span>'
+           + ''.join(f'<button type="button" data-th="{k}" data-t="{k}"></button>' for k in ('auto', 'clair', 'sombre'))
+           + '<span class="pp-sep"></span>'
+           + ''.join(f'<button type="button" data-lg="{k}">{k.upper()}</button>' for k in LANGS) + '</div>')
+    css = ('body{margin:0;font:15px/1.5 Metropolis,Inter,"Segoe UI",Roboto,system-ui,sans-serif;background:#fff}'
+           'body.sombre{background:#1b2a32}@media (prefers-color-scheme:dark){body.auto{background:#1b2a32}}'
+           'main{max-width:1280px;margin:0 auto;padding:20px}'
+           'header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:8px}'
+           'h1{font-weight:400;font-size:24px;margin:0;color:var(--ps-fg)}'
+           '.pp-sel{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--ps-fg)}'
+           '.pp-sel button{font:inherit;padding:3px 10px;border:1px solid var(--ps-bd);background:var(--ps-bx);'
+           'color:var(--ps-fg);border-radius:3px;cursor:pointer}'
+           '.pp-sel button[aria-pressed="true"]{background:var(--ps-tcp);border-color:var(--ps-tcp);color:var(--ps-bg)}'
+           '.pp-sep{width:10px}.pp-pied{margin-top:24px;font-size:12px;color:var(--ps-fg2)}')
+    txt = json.dumps({lg: {k: TXT[lg][k] for k in ('theme', 'auto', 'clair', 'sombre', 'titre', 'genere')} for lg in LANGS},
+                     ensure_ascii=False)
+    js = ("(function(){var D=window.PORTS_DATA,X=%s,C=D.id+'-ports',b=document.body,m=document.getElementById('pv'),"
+          "th=localStorage.getItem(C+'.theme')||'auto',"
+          "lg=localStorage.getItem(C+'.lang')||((navigator.language||'en').slice(0,2)==='fr'?'fr':'en');"
+          "function go(){var x=X[lg];b.className=th;document.documentElement.lang=lg;"
+          "document.querySelectorAll('[data-t]').forEach(function(e){e.textContent=x[e.dataset.t]});"
+          "document.querySelector('h1').textContent=D.name+' — '+x.titre;document.title=D.name+' — '+x.titre;"
+          "document.querySelector('.pp-pied').textContent=x.genere;"
+          "document.querySelectorAll('[data-th]').forEach(function(e){e.setAttribute('aria-pressed',e.dataset.th===th)});"
+          "document.querySelectorAll('[data-lg]').forEach(function(e){e.setAttribute('aria-pressed',e.dataset.lg===lg)});"
+          "PortsView.render(m,D,lg,{clair:'light',sombre:'dark',auto:'auto'}[th]);"
+          "document.querySelector('main').className='psv psv-'+{clair:'light',sombre:'dark',auto:'auto'}[th];}"
+          "document.querySelectorAll('[data-th]').forEach(function(e){e.onclick=function(){th=e.dataset.th;"
+          "localStorage.setItem(C+'.theme',th);go()}});"
+          "document.querySelectorAll('[data-lg]').forEach(function(e){e.onclick=function(){lg=e.dataset.lg;"
+          "localStorage.setItem(C+'.lang',lg);go()}});go();})();") % txt
+    return ('<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" '
+            f'content="width=device-width,initial-scale=1"><title>{escape(d["name"])} — Ports</title>'
+            f'<style>{css}</style></head><body class="auto"><main class="psv"><header><h1></h1>{sel}</header>'
+            '<div id="pv"></div><p class="pp-pied"></p></main>'
+            f'<script>window.PORTS_DATA={data};</script><script>{vue}</script><script>{js}</script></body></html>\n')
 
 
 def verifier(d: dict) -> None:
     """Contrôles de cohérence des données (lancés à chaque génération)."""
     ids = {f['id'] for f in d['flows']}
     for f in d['flows']:
-        assert f['proto'] in ('TCP', 'UDP', 'TCP+UDP', 'ICMP', 'Bluetooth LE', '—'), f['id']
-        assert f['dir'] in ('in', 'out', 'local'), f['id']
-        for k in ('src', 'dst', 'service'):
+        assert f['proto'] in ('TCP', 'UDP', 'TCP+UDP', 'ICMP', 'Bluetooth LE', '—') or isinstance(f['proto'], str), f['id']
+        for k in ('src', 'dst'):
             v = f[k]
             assert isinstance(v, str) or set(v) == set(LANGS), (f['id'], k)
+        assert len(T(f.get('note', ''), 'fr')) <= 90, (f['id'], 'note trop longue (une note courte seulement)')
+    flows = {f['id']: f for f in d['flows']}
     for dep in d['deployments']:
         nids = {n['id'] for n in dep['nodes']}
+        for n in dep['nodes']:
+            ic = n.get('icon')
+            assert ic is None or ic in PICTOS or ic in LOGOS or ic == 'self', (dep['id'], n['id'], ic)
+            assert len(n.get('sub', [])) <= 2, (dep['id'], n['id'], '2 lignes au plus sous le nom')
         for li in dep['links']:
             assert li['from'] in nids and li['to'] in nids, (dep['id'], li)
             assert li['proto'] in ('tcp', 'udp', 'tcp+udp', 'autre'), (dep['id'], li)
             assert li.get('flow') in ids, (dep['id'], li, 'flux inconnu')
         for lang in LANGS:
-            Schema(dep, lang)
+            Schema(dep, lang, d, flows)
 
 
-def generer(d: dict, racine: Path, ui_js: Path | None = None, ui_var: str = 'PORTS_DATA') -> list[Path]:
+def generer(d: dict, racine: Path, ui_js: Path | None = None, ui_var: str = 'PORTS_DATA',
+            ui_json: Path | None = None, ui_css: Path | None = None) -> list[Path]:
+    """ui_css : écrit la feuille séparée (CSP stricte) ; les données UI sont alors sans CSS ni <style>."""
     verifier(d)
+    flows = {f['id']: f for f in d['flows']}
     docs = racine / 'docs'
     (docs / 'images').mkdir(parents=True, exist_ok=True)
     ecrits = []
     for dep in d['deployments']:
         for lang in LANGS:
             p = docs / 'images' / f'ports-{dep["id"]}-{lang}.svg'
-            p.write_text(Schema(dep, lang).svg(autonome=True) + '\n', encoding='utf-8')
+            p.write_text(Schema(dep, lang, d, flows).svg(autonome=True) + '\n', encoding='utf-8')
             ecrits.append(p)
     for nom, lang in (('ports.md', 'fr'), ('ports.en.md', 'en')):
         p = docs / nom
@@ -430,9 +558,18 @@ def generer(d: dict, racine: Path, ui_js: Path | None = None, ui_var: str = 'POR
     p = docs / 'ports.html'
     p.write_text(page_html(d), encoding='utf-8')
     ecrits.append(p)
+    ext = ui_css is not None
+    if ui_css:
+        ui_css.parent.mkdir(parents=True, exist_ok=True)
+        ui_css.write_text('/* Généré par tools/docs/schema-ports.py — ne pas éditer. */\n' + css_ui(d) + '\n', encoding='utf-8')
+        ecrits.append(ui_css)
     if ui_js:
         ui_js.parent.mkdir(parents=True, exist_ok=True)
         ui_js.write_text(f'// Généré par tools/docs/schema-ports.py — ne pas éditer.\nwindow.{ui_var} = '
-                         + json.dumps(module_ui(d), ensure_ascii=False) + ';\n', encoding='utf-8')
+                         + json.dumps(module_ui(d, ext), ensure_ascii=False) + ';\n', encoding='utf-8')
         ecrits.append(ui_js)
+    if ui_json:
+        ui_json.parent.mkdir(parents=True, exist_ok=True)
+        ui_json.write_text(json.dumps(module_ui(d, ext), ensure_ascii=False) + '\n', encoding='utf-8')
+        ecrits.append(ui_json)
     return ecrits

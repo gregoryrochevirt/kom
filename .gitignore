@@ -3,3 +3,4 @@ dist/
 # local files, not published
 .local/
 target/
+__pycache__/

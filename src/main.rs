@@ -864,31 +864,26 @@ fn show_about() {
 
 /// Network ports used by kom (same table as docs/ports.md, generated from tools/docs/ports_data.py)
 fn ports_text(fr: bool, repo: &str) -> String {
+    // Même contenu que le tableau 3 colonnes de docs/ports.md (tools/docs/ports_data.py, vérifié par test_ports_ui.py).
     let page = if repo.is_empty() { String::new() } else { format!("https://github.com/{repo}/blob/main/docs/{}", if fr { "ports.md" } else { "ports.en.md" }) };
     if fr {
         format!("Ports réseau de kom {VERSION}\n\n\
                  Entrant : aucun. kom n'écoute sur aucun port (ni TCP ni UDP).\n\n\
-                 Sortant (vérification des mises à jour, optionnelle) :\n\
-                 \u{2022} api.github.com — 443/TCP (HTTPS) : dernière release\n\
-                 \u{2022} github.com — 443/TCP (HTTPS) : kom.exe + kom.exe.sha256\n\
-                 \u{2022} release-assets.githubusercontent.com — 443/TCP (HTTPS) : cible de la redirection\n\
-                 Au démarrage (menu « Check for updates at startup ») et à la demande ;\n\
-                 dépôt vide (KOM_UPDATE_REPO / HKCU\\Software\\kom\\UpdateRepo) = aucun appel.\n\
-                 Proxy système utilisé s'il existe (WinHTTP).\n\n\
-                 Local : PuTTY sur le port COM (liaison série, pas de réseau).\n\n{}",
-                if page.is_empty() { String::new() } else { format!("Ouvrir la page détaillée (schémas, pare-feu) ?\n{page}") })
+                 Source → Destination | Port | Protocole\n\
+                 \u{2022} kom.exe → api.github.com | 443 | TCP (optionnel)\n\
+                 \u{2022} kom.exe → github.com | 443 | TCP (optionnel)\n\
+                 \u{2022} kom.exe → release-assets.githubusercontent.com | 443 | TCP (optionnel)\n\n\
+                 PuTTY et le port COM restent sur le poste (pas de réseau).\n\n{}",
+                if page.is_empty() { String::new() } else { format!("Ouvrir la page avec les schémas ?\n{page}") })
     } else {
         format!("kom {VERSION} network ports\n\n\
                  Inbound: none. kom listens on no port (neither TCP nor UDP).\n\n\
-                 Outbound (update check, optional):\n\
-                 \u{2022} api.github.com — 443/TCP (HTTPS): latest release\n\
-                 \u{2022} github.com — 443/TCP (HTTPS): kom.exe + kom.exe.sha256\n\
-                 \u{2022} release-assets.githubusercontent.com — 443/TCP (HTTPS): redirect target\n\
-                 At startup (menu \"Check for updates at startup\") and on demand;\n\
-                 empty repository (KOM_UPDATE_REPO / HKCU\\Software\\kom\\UpdateRepo) = no call.\n\
-                 System proxy used when set (WinHTTP).\n\n\
-                 Local: PuTTY on the COM port (serial link, no network).\n\n{}",
-                if page.is_empty() { String::new() } else { format!("Open the detailed page (diagrams, firewall)?\n{page}") })
+                 Source → Destination | Port | Protocol\n\
+                 \u{2022} kom.exe → api.github.com | 443 | TCP (optional)\n\
+                 \u{2022} kom.exe → github.com | 443 | TCP (optional)\n\
+                 \u{2022} kom.exe → release-assets.githubusercontent.com | 443 | TCP (optional)\n\n\
+                 PuTTY and the COM port stay on the computer (no network).\n\n{}",
+                if page.is_empty() { String::new() } else { format!("Open the page with the diagrams?\n{page}") })
     }
 }
 

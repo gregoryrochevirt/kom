@@ -1,5 +1,5 @@
-"""La boîte « Ports réseau » / « Network ports » de kom (src/main.rs, ports_text) reprend le tableau de
-tools/docs/ports_data.py : chaque destination sortante y figure avec son port et son protocole, en français et
+"""La boîte « Ports réseau » / « Network ports » de kom (src/main.rs, ports_text) reprend le tableau 3 colonnes
+de tools/docs/ports_data.py : chaque flux réseau y figure (source → destination | port | protocole), en français et
 en anglais ; l'« À propos » donne auteurs, licence + lien, code source et slogan exacts.
 
 Lancer : python3 -m pytest tools/docs
@@ -24,10 +24,10 @@ def test_ports_text_suit_le_tableau():
     corps = fonction('ports_text')
     fr, en = corps.split('\n    } else {\n', 1)
     for f in DONNEES['flows']:
-        if f['dir'] != 'out':
+        if f['port'] == '—':   # local (PuTTY) : pas de port réseau
             continue
         for bloc in (fr, en):
-            assert f"{f['dst']} — {f['port']}/{f['proto']}" in bloc, f['dst']
+            assert f"{f['src']} → {f['dst']} | {f['port']} | {f['proto']}" in bloc, f['dst']
     assert "aucun port (ni TCP ni UDP)" in fr and 'listens on no port (neither TCP nor UDP)' in en
 
 

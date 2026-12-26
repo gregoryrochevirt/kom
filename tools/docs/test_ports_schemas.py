@@ -1,4 +1,5 @@
-"""Schémas de la page Ports (docs/images/ports-*.svg, générés par tools/docs/schema-ports.py).
+"""Section Ports v2 (composant Ports commun) : schémas docs/images/ports-*.svg, docs/ports*.md,
+docs/ports.html générés par tools/docs/schema-ports.py. Fichier identique dans chaque dépôt (sync.sh).
 
 - les fichiers sont à jour (régénération identique) ;
 - chaque lien (classe « l », hors légende) part du bord de sa boîte data-de et arrive sur le bord de sa boîte
@@ -6,11 +7,14 @@
 - chaque étiquette de lien donne port/TCP|UDP (ou le protocole « autre ») ;
 - aucune police sous 12 px ;
 - chaque texte tient dans la boîte qui le contient, en français et en anglais (mesure réelle par Chromium via
-  Playwright ; test sauté si Playwright est absent).
+  Playwright ; test sauté si Playwright est absent ; PLAYWRIGHT_CHROMIUM=<chemin> pour un Chromium déjà installé) ;
+- tableau à 3 colonnes (Source → Destination | Port | Protocole), aucune commande d'ouverture de ports ;
+- les copies du composant commun sont présentes (ports_schema.py, ports_logos.py, ports-view.js).
 
 Lancer : python3 -m pytest tools/docs/test_ports_schemas.py
 """
 import importlib.util
+import os
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -63,7 +67,7 @@ def test_fichiers_a_jour():
     for dep in DONNEES['deployments']:
         for lang in ps.LANGS:
             p = RACINE / 'docs' / 'images' / f'ports-{dep["id"]}-{lang}.svg'
-            assert p.read_text(encoding='utf-8') == ps.Schema(dep, lang).svg(autonome=True) + '\n', \
+            assert p.read_text(encoding='utf-8') == ps.Schema(dep, lang, DONNEES).svg(autonome=True) + '\n', \
                 f'{p.name} périmé : relancer python3 tools/docs/schema-ports.py'
     for nom, lang in (('ports.md', 'fr'), ('ports.en.md', 'en')):
         assert (RACINE / 'docs' / nom).read_text(encoding='utf-8') == ps.md(DONNEES, lang), f'{nom} périmé'
@@ -71,12 +75,12 @@ def test_fichiers_a_jour():
 
 
 def test_flux_complets():
-    """Chaque flux du tableau a port, protocole, sens, service, obligatoire, chiffrement ; chaque lien dessiné
-    renvoie à un flux du tableau et chaque flux réseau figure sur au moins un schéma."""
+    """Chaque flux du tableau a source, destination, port, protocole, obligatoire/optionnel ; chaque lien dessiné
+    renvoie à un flux du tableau et chaque flux figure sur au moins un schéma (sauf hors_schema)."""
     ps.verifier(DONNEES)
     dessines = {li['flow'] for dep in DONNEES['deployments'] for li in dep['links']}
     for f in DONNEES['flows']:
-        for k in ('src', 'dst', 'port', 'proto', 'dir', 'service', 'required', 'enc', 'default', 'change'):
+        for k in ('src', 'dst', 'port', 'proto', 'required'):
             assert k in f, (f['id'], k)
         assert f['id'] in dessines or f.get('hors_schema'), f"flux {f['id']} absent des schémas"
 
@@ -119,7 +123,7 @@ def test_etiquettes_et_polices(chemin):
 
 MESURE_JS = """() => {
   const svg = document.querySelector('svg');
-  const cadres = [...svg.querySelectorAll('rect')].filter((e) => !e.classList.contains('ps-fond'))
+  const cadres = [...svg.querySelectorAll('rect')].filter((e) => !e.classList.contains('ps-fond') && !e.classList.contains('ic-d'))
     .map((e) => ({ x: +e.getAttribute('x'), y: +e.getAttribute('y'), w: +e.getAttribute('width'), h: +e.getAttribute('height') }));
   const out = [];
   for (const t of svg.querySelectorAll('text')) {
@@ -136,7 +140,7 @@ MESURE_JS = """() => {
 def test_textes_dans_leur_boite(chemin):
     sync_playwright = pytest.importorskip('playwright.sync_api').sync_playwright
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = p.chromium.launch(executable_path=os.environ.get('PLAYWRIGHT_CHROMIUM') or None)
         pg = b.new_page(viewport={'width': 1800, 'height': 1200})
         pg.goto(chemin.as_uri())
         mesures = pg.evaluate(MESURE_JS)
@@ -152,3 +156,34 @@ def test_textes_dans_leur_boite(chemin):
         if x0 < r[0] + 3 or x1 > r[2] - 3 or y0 < r[1] + 1 or y1 > r[3] - 1:
             defauts.append(f"« {m['texte']} » {[round(v) for v in m['b']]} déborde de {[round(v) for v in r]}")
     assert not defauts, '\n'.join(defauts)
+
+
+PARE_FEU = re.compile(r'\b(ufw|firewall-cmd|netsh|New-NetFirewallRule|iptables|ip6tables|nft add|nft insert)\b')
+
+
+def test_tableau_trois_colonnes_sans_commandes():
+    for nom in ('ports.md', 'ports.en.md'):
+        t = (RACINE / 'docs' / nom).read_text(encoding='utf-8')
+        assert '|---|---|---|\n' in t and '|---|---|---|---|' not in t, f'{nom} : tableau à 3 colonnes attendu'
+        assert not PARE_FEU.search(t), f'{nom} : commande de pare-feu ({PARE_FEU.search(t)[0]})'
+    assert not PARE_FEU.search((RACINE / 'docs' / 'ports.html').read_text(encoding='utf-8'))
+    assert 'firewall' not in DONNEES, 'plus de commandes de pare-feu dans ports_data.py'
+
+
+def test_css_externe_sans_style_en_ligne():
+    """Mode CSP stricte (style-src 'self') : données sans CSS ni <style>, feuille séparée complète."""
+    m = ps.module_ui(DONNEES, css_externe=True)
+    assert 'css' not in m
+    for lang in ps.LANGS:
+        for s in m[lang]['schemas']:
+            assert '<style' not in s['svg'] and 'style=' not in s['svg'], s['id']
+    css = ps.css_ui(DONNEES)
+    for sel in ('.psv{', '.psv .psv-tab', '.psv .ps-svg .l-tcp', '.psv .ps-svg .ps-n'):
+        assert sel in css, sel
+    assert '<' not in css
+
+
+def test_composant_commun_present():
+    assert ps.VERSION == 2
+    for f in ('ports_schema.py', 'ports_logos.py', 'ports-view.js'):
+        assert (ICI / f).is_file(), f'{f} absent : recopier le composant Ports commun'
