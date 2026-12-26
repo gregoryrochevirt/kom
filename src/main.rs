@@ -18,7 +18,10 @@
 //! HKCU\Software\kom\UpdateRepo, otherwise the value set at build time (build.sh; empty = updates disabled).
 //! Network: only the update check (GitHub API + release download), at startup (can be turned off in the menu:
 //! "Check for updates at startup", HKCU\Software\kom\CheckAtStartup = 0) and on demand. Nothing else is sent.
-//! Log: %LOCALAPPDATA%\kom\kom.log. Command line: --list, --version, --update.
+//! Application backup (menu "Application backup", src/appbackup.rs): every setting in an encrypted .kbak file
+//! (export / restore, scheduled copy to a folder or a NAS share with retention).
+//! Log: %LOCALAPPDATA%\kom\kom.log. Command line: --list, --version, --update, --export-settings <file>,
+//! --import-settings <file>, --backup-now.
 #![windows_subsystem = "windows"]
 #![allow(clippy::missing_safety_doc)]
 
@@ -50,6 +53,10 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::Shell::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
+use kom::settings::{repo_ok, SPEEDS};
+
+mod appbackup;
+
 const APP_NAME: &str = "kom";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const UPDATE_REPO_DEFAULT: &str = match option_env!("KOM_UPDATE_REPO") { Some(r) => r, None => "" };
@@ -71,7 +78,6 @@ const IDM_STARTUP_CHECK: usize = 106;
 const IDM_PORTS: usize = 107;
 const IDM_SPEED: usize = 110;
 const IDM_THEME: usize = 120;   // 120 Auto, 121 Light, 122 Dark
-const SPEEDS: [u32; 5] = [9600, 19200, 38400, 57600, 115200];
 
 // ---------- small helpers ----------
 
@@ -648,12 +654,6 @@ fn migrate_from_kcom() {
 
 // ---------- about / updates ----------
 
-fn repo_ok(r: &str) -> bool {
-    let mut parts = r.split('/');
-    let ok = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c));
-    matches!((parts.next(), parts.next(), parts.next()), (Some(a), Some(b), None) if ok(a) && ok(b))
-}
-
 /// GitHub repository "owner/repo"; empty string if none (or invalid)
 fn update_repo() -> String {
     let r = std::env::var("KOM_UPDATE_REPO").ok().filter(|s| !s.is_empty())
@@ -872,7 +872,8 @@ fn ports_text(fr: bool, repo: &str) -> String {
                  Source → Destination | Port | Protocole\n\
                  \u{2022} kom.exe → api.github.com | 443 | TCP (optionnel)\n\
                  \u{2022} kom.exe → github.com | 443 | TCP (optionnel)\n\
-                 \u{2022} kom.exe → release-assets.githubusercontent.com | 443 | TCP (optionnel)\n\n\
+                 \u{2022} kom.exe → release-assets.githubusercontent.com | 443 | TCP (optionnel)\n\
+                 \u{2022} kom.exe → partage de sauvegarde (NAS, serveur Windows) | 445 | TCP (optionnel, SMB)\n\n\
                  PuTTY et le port COM restent sur le poste (pas de réseau).\n\n{}",
                 if page.is_empty() { String::new() } else { format!("Ouvrir la page avec les schémas ?\n{page}") })
     } else {
@@ -881,7 +882,8 @@ fn ports_text(fr: bool, repo: &str) -> String {
                  Source → Destination | Port | Protocol\n\
                  \u{2022} kom.exe → api.github.com | 443 | TCP (optional)\n\
                  \u{2022} kom.exe → github.com | 443 | TCP (optional)\n\
-                 \u{2022} kom.exe → release-assets.githubusercontent.com | 443 | TCP (optional)\n\n\
+                 \u{2022} kom.exe → release-assets.githubusercontent.com | 443 | TCP (optional)\n\
+                 \u{2022} kom.exe → backup share (NAS, Windows server) | 445 | TCP (optional, SMB)\n\n\
                  PuTTY and the COM port stay on the computer (no network).\n\n{}",
                 if page.is_empty() { String::new() } else { format!("Open the page with the diagrams?\n{page}") })
     }
@@ -929,6 +931,7 @@ fn show_menu(hwnd: HWND) {
             add(th, MF_STRING | if cur_t == i as u32 { MF_CHECKED } else { 0 }, IDM_THEME + i, n);
         }
         add(m, MF_POPUP, th as usize, if fr { "Thème de la notification" } else { "Notification theme" });
+        appbackup::menu(m);
         add(m, MF_STRING, IDM_PORTS, if lang_fr() { "Ports réseau" } else { "Network ports" });
         add(m, MF_STRING, IDM_ABOUT, if lang_fr() { "À propos de kom" } else { "About kom" });
         AppendMenuW(m, MF_SEPARATOR, 0, null());
@@ -954,7 +957,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             if matches!(wp as u32, DBT_DEVICEARRIVAL | DBT_DEVICEREMOVECOMPLETE | DBT_DEVNODES_CHANGED) { SetTimer(hwnd, ID_TIMER, 500, None); }
             return 1;
         }
-        WM_TIMER => { KillTimer(hwnd, ID_TIMER); refresh(hwnd); return 0; }
+        WM_TIMER => {
+            if wp == appbackup::ID_BACKUP_TIMER { appbackup::scheduled_check(false); } else { KillTimer(hwnd, ID_TIMER); refresh(hwnd); }
+            return 0;
+        }
         WM_TRAY => {
             let ev = (lp & 0xffff) as u32;
             if ev == WM_LBUTTONUP { show_list(); } else if ev == WM_RBUTTONUP || ev == WM_CONTEXTMENU { show_menu(hwnd); }
@@ -972,7 +978,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 IDM_QUIT => { DestroyWindow(hwnd); }
                 IDM_PUTTY_PATH => { putty_choose("kom — where is putty.exe?"); }
                 id if (IDM_SPEED..IDM_SPEED + SPEEDS.len()).contains(&id) => speed_set(SPEEDS[id - IDM_SPEED]),
-                _ => {}
+                id => { appbackup::command(id); }
             }
             return 0;
         }
@@ -1001,7 +1007,11 @@ fn out(s: &str) {
 }
 
 fn main() {
-    let args: String = std::env::args().skip(1).collect::<Vec<_>>().join(" ");
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(i) = argv.iter().position(|a| matches!(a.as_str(), "--export-settings" | "--import-settings" | "--backup-now")) {
+        std::process::exit(appbackup::cli(&argv[i], argv.get(i + 1)));
+    }
+    let args: String = argv.join(" ");
     if args.contains("--list") { out(&list_text(&enum_ports())); return; }
     if args.contains("--version") { out(&format!("kom {VERSION}\n")); return; }
     if args.contains("--update") && !args.contains("--updated") {
@@ -1067,6 +1077,8 @@ fn main() {
         *PORTS.lock().unwrap() = enum_ports();   // initial state: no popup
         refresh(hwnd);
         if updated { popup(format!("kom updated: version {VERSION}.")); } else if startup_check_get() { update_check(false); }
+        appbackup::scheduled_check(true);
+        SetTimer(hwnd, appbackup::ID_BACKUP_TIMER, 3_600_000, None);   // daily backup: due time checked every hour
 
         let mut m: MSG = zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 { TranslateMessage(&m); DispatchMessageW(&m); }

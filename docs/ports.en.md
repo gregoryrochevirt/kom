@@ -1,6 +1,6 @@
 # kom — Ports and network flows
 
-kom listens on no port. Only network flow: the update check on GitHub (outbound, optional). The COM port and PuTTY stay on the computer.
+kom listens on no port. Outbound network flows, optional: the update check on GitHub and the scheduled backup to a network share (NAS, Windows server). The COM port and PuTTY stay on the computer.
 
 ### Computer with Internet access
 
@@ -8,7 +8,7 @@ kom listens on no port. Only network flow: the update check on GitHub (outbound,
 
 ### Isolated computer
 
-Updates turned off: no network flow.
+Updates turned off, backup to a local folder: no network flow.
 
 ![Isolated computer](images/ports-isole-en.svg)
 
@@ -21,6 +21,7 @@ _TCP ━━ · UDP ╍╍ · Other (serial, Bluetooth, local…) ┈┈ — the 
 | kom.exe → api.github.com _(optional)_ | 443 | TCP |
 | kom.exe → github.com _(optional)_ | 443 | TCP |
 | kom.exe → release-assets.githubusercontent.com _(optional)_ | 443 | TCP |
+| kom.exe → backup share (NAS, Windows server) _(optional)_ — SMB, when the backup folder is a \\server\share path or a network drive | 445 | TCP |
 | kom.exe → putty.exe (same computer) _(optional)_ — local, serial link | — | — |
 
 **Good to know**

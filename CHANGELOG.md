@@ -2,6 +2,21 @@
 
 All notable changes to kom. Versions follow SemVer. Test reports: `docs/tests.md`.
 
+## 1.7.0 — 2026-12-26
+
+- **application backup**, tray menu *Application backup*: every kom setting (PuTTY speed and path, update check,
+  notification theme, update repository, *Start with Windows*, backup settings) in an encrypted `.kbak` file,
+  which is not a configuration file (format `.kbak` v1 common to our applications: one-line clear header,
+  AES-256-GCM, key from the passphrase with scrypt, tar + zstd archive, manifest with a SHA-256 per item);
+  *Export settings (.kbak)...* and *Restore a backup...* (checks: kom backup, version not newer than the installed
+  one, decryption = right passphrase and unaltered file, checksums; preview of the settings; the current state is
+  saved first in `%LOCALAPPDATA%\kom\before-restore`); *Scheduled backup* off / at each kom start / daily, to a
+  local folder, a network drive or a `\\server\share` path (NAS, Windows server), tested when chosen, each file
+  read back and checked, the 14 most recent kept (7 / 30 / 90), passphrase kept encrypted for the Windows account
+  (DPAPI), failure shown once; last backup shown in the menu. Light or dark passphrase window, French or English.
+  Command line: `--export-settings <file>`, `--import-settings <file>` (passphrase in `KOM_PASSPHRASE` or on the
+  standard input), `--backup-now`. Executable: 690 KB (was 232 KB: encryption, compression and JSON libraries).
+
 ## 1.6.1 — 2026-12-26
 
 - ports page redesigned (shared *Ports* component of our applications): diagrams in the style of a network topology

@@ -1,6 +1,6 @@
 # kom — Ports et flux réseau
 
-kom n'écoute sur aucun port. Seul flux réseau : la vérification des mises à jour sur GitHub (sortant, optionnelle). Le port COM et PuTTY restent sur le poste.
+kom n'écoute sur aucun port. Flux réseau sortants, optionnels : la vérification des mises à jour sur GitHub et la sauvegarde planifiée vers un partage réseau (NAS, serveur Windows). Le port COM et PuTTY restent sur le poste.
 
 ### Poste avec accès Internet
 
@@ -8,7 +8,7 @@ kom n'écoute sur aucun port. Seul flux réseau : la vérification des mises à 
 
 ### Poste isolé
 
-Mises à jour coupées : aucun flux réseau.
+Mises à jour coupées, sauvegarde dans un dossier local : aucun flux réseau.
 
 ![Poste isolé](images/ports-isole-fr.svg)
 
@@ -21,6 +21,7 @@ _TCP ━━ · UDP ╍╍ · Autre (série, Bluetooth, local…) ┈┈ — la f
 | kom.exe → api.github.com _(optionnel)_ | 443 | TCP |
 | kom.exe → github.com _(optionnel)_ | 443 | TCP |
 | kom.exe → release-assets.githubusercontent.com _(optionnel)_ | 443 | TCP |
+| kom.exe → partage de sauvegarde (NAS, serveur Windows) _(optionnel)_ — SMB, si le dossier de sauvegarde est un chemin \\serveur\partage ou un lecteur réseau | 445 | TCP |
 | kom.exe → putty.exe (même poste) _(optionnel)_ — local, liaison série | — | — |
 
 **À savoir**

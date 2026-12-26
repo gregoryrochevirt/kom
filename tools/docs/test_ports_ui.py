@@ -26,8 +26,9 @@ def test_ports_text_suit_le_tableau():
     for f in DONNEES['flows']:
         if f['port'] == '—':   # local (PuTTY) : pas de port réseau
             continue
-        for bloc in (fr, en):
-            assert f"{f['src']} → {f['dst']} | {f['port']} | {f['proto']}" in bloc, f['dst']
+        for lang, bloc in (('fr', fr), ('en', en)):
+            dst = f['dst'][lang] if isinstance(f['dst'], dict) else f['dst']
+            assert f"{f['src']} → {dst} | {f['port']} | {f['proto']}" in bloc, dst
     assert "aucun port (ni TCP ni UDP)" in fr and 'listens on no port (neither TCP nor UDP)' in en
 
 

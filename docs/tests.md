@@ -105,3 +105,26 @@ mingw runtime statically, the Rust build uses the Windows CRT DLLs).
 | Workflow `build` on push to `main` and on tag `v1.5.1` | success; release v1.5.1 created by the workflow (kom.exe 226,816 bytes, SHA-256 `b38a4fb4…`) |
 | v1.5.0 `kom.exe --update` | "Version 1.5.1 is available (installed: 1.5.0)", installed; `--version` = `kom 1.5.1`, SHA-256 = release; version resource 1.5.1 |
 | Update check at startup (DNS cache of `api.github.com` after start) | value absent: contacted; `CheckAtStartup`=1: contacted; `CheckAtStartup`=0: not contacted (10 s) |
+
+## 1.7.0 — application backup (Linux, 2026-12-26)
+
+Run on Linux only: the Windows test machine was not available. The format and the settings logic are in the
+library (`src/kbak.rs`, `src/settings.rs`) and tested with `cargo test --release --lib`; the Windows part
+(`src/appbackup.rs`: registry, DPAPI, dialogs, menu, command line) is compiled for `x86_64-pc-windows-msvc`
+(clippy without warning) but **not run on Windows** for this version.
+
+| Test | Result |
+|---|---|
+| `cargo test --release --lib` | 13 passed, 0 failed |
+| Round trip `.kbak` (all settings, defaults) | settings read back identical |
+| Wrong passphrase | refused: "Wrong passphrase or altered file" (`PassOrAltered`) |
+| One byte changed in the tag / ciphertext, file truncated | refused (`PassOrAltered`) |
+| Header altered (host, version, date, archive sha256, same length) | refused (`PassOrAltered`: the header line is the AES-GCM associated data) |
+| Weakened key derivation in the header (`log_n` 10) | refused before decryption (`BadHeader`) |
+| Backup of kom 1.7.0 read by 1.6.9 / by another application | refused (`TooNew` / `WrongApp`); read by 2.0.0: accepted |
+| Invalid values in `settings.json` (speed, theme, repository, unknown field…) | refused as a whole |
+| Retention (14, 3, 0) | only the oldest backups of this computer selected; other hosts, other applications, other files never |
+| Schedule | off / at start / daily (24 h, clock moved back) as expected |
+| Independent reader `tools/kbak_check.py` (Python `cryptography`, `hashlib.scrypt`, `zstd`, `tarfile`) on a file written by kom | "OK: magic, header (AAD), scrypt, AES-256-GCM, archive sha256, tar ustar + zstd, manifest and items checked"; wrong passphrase: `InvalidTag`, exit code 1 |
+| Ports page | regenerated, `pytest tools/docs`: 19 passed |
+| `./build.sh` | `kom 1.7.0: 689664 bytes` (1.6.0: 231,936 bytes) |
